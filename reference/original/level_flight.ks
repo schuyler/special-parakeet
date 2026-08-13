@@ -10,6 +10,11 @@
 // Throttle stays the pilot's unless hold_throttle is set. The present
 // altitude is captured once at start and held.
 //
+// The clutch action group suspends the loop so the pilot can fly by hand --
+// changing heading, which this script does not control -- and hands it back
+// without a restart. Re-engaging captures the altitude it is given, so a
+// handback is the same thing as a fresh run.
+//
 // Why the pitch path is TWO loops and not one: elevator drives pitch RATE,
 // which integrates to pitch, to flight-path angle, to vertical speed, to
 // altitude -- three integrators of lag stacked up. A single PID from
@@ -46,6 +51,12 @@ local cruise_throttle  is 0.5.    // the setting hold_throttle pins the
                                   // hold altitude at this speed.
 local hold_wings_level is true.   // set FALSE to test whether the airframe
                                   // holds its wings level on its own.
+
+// The action group that hands the aircraft to the pilot and takes it back.
+// Read through a function because kerboscript has no AG[n] accessor: the group
+// is an identifier, so this is the one place to change it. AG10 is the terminal
+// toggle on this airframe.
+function clutch_signal { return ag9. }
 
 // Gains are named rather than written into the constructors so the log header
 // can record them: a stack of tuning CSVs that does not say which gains
@@ -129,9 +140,14 @@ local roll_pid  is pidloop(roll_kp,  roll_ki,  roll_kd,  -1, 1).
 // how much force a given elevator deflection produces. The deflection needed
 // to hold an attitude goes as 1/q, which makes elev alone meaningless across
 // conditions: two flights are only comparable through elev x q.
+// clutch is whether the pilot holds the aircraft on this row. It is last, and
+// the console renders only the columns before it, so the console row keeps its
+// width; the handover is announced in prose when it happens.
 local col_names is list("t", "alt", "err", "cmd", "pitch", "gamma", "aoa",
-                        "elev", "bank", "ail", "thr", "cthr", "tas", "q").
-local col_width is list(8, 8, 7, 6, 6, 6, 6, 7, 7, 7, 6, 7, 6, 8).
+                        "elev", "bank", "ail", "thr", "cthr", "tas", "q",
+                        "clutch").
+local col_width is list(8, 8, 7, 6, 6, 6, 6, 7, 7, 7, 6, 7, 6, 8, 8).
+local console_cols is 14.
 
 // --- setup ----------------------------------------------------------------
 // KSP's abort action group is a toggle, and the control loop below ends when
@@ -156,6 +172,13 @@ local afbw_released is afbw_release().
 local sas_was_on is sas.
 if sas_was_on { set sas to false. }
 
+// The clutch group is a toggle, so a run that exits while the pilot holds the
+// aircraft leaves it set. Suspension is therefore a change from whatever it
+// reads now, not a reading of true: the state it happens to be parked in never
+// matters, and no action group of the pilot's gets written.
+local clutch_at_start is clutch_signal().
+local suspended       is false.
+
 local target_alt is ship:altitude.        // capture present altitude (ASL)
 set alt_pid:setpoint  to target_alt.
 set roll_pid:setpoint to 0.               // wings level
@@ -172,7 +195,24 @@ set roll_pid:setpoint to 0.               // wings level
 // pitch_range bounds the deviation from the datum, a datum inflated by a climb
 // leaves the loop little authority in the other direction. Angle of attack
 // stays within a few degrees whatever the flight path is doing.
-local aoa_at_engage is pitch_angle() - angle_of_ascent().
+//
+// It does not stay within a few degrees of what a *bank* is doing. A turn needs
+// a load factor n = 1/cos(bank) to hold altitude, and angle of attack carries
+// that factor with it, so a datum sampled mid-turn is inflated by it: half again
+// at 45 degrees of bank, double at 60. Multiplying by cos(bank) takes the factor
+// back out and leaves the angle of attack the same aircraft would fly with its
+// wings level, which is what the loop is going to hold. Bank enters the
+// correction limited to 60 degrees, because past there the factor runs away
+// toward zero and a datum of zero is a command to dive.
+//
+// This matters because the clutch can hand the aircraft back in any attitude
+// the pilot leaves it in, not only from level flight at setup.
+function trim_aoa {
+  local bank_ is min(abs(bank_angle()), 60).
+  return (pitch_angle() - angle_of_ascent()) * cos(bank_).
+}
+
+local aoa_at_engage is trim_aoa().
 
 // Lines beginning '#' are the settings the flight is judged against.
 // cruise_throttle here is what the script commands; the thr column is what the
@@ -185,7 +225,8 @@ local settings is "# target_alt " + round(target_alt) + " m ASL"
     + "  cruise_throttle " + cruise_throttle
     + "  hold_wings_level " + hold_wings_level
     + "  afbw_released " + afbw_released
-    + "  sas_was_on " + sas_was_on.
+    + "  sas_was_on " + sas_was_on
+    + "  clutch_at_start " + clutch_at_start.
 local gains is "# gains (kp ki kd)  alt " + alt_kp + " " + alt_ki + " " + alt_kd
     + "  pitch " + pitch_kp + " " + pitch_ki + " " + pitch_kd
     + "  roll " + roll_kp + " " + roll_ki + " " + roll_kd.
@@ -197,15 +238,17 @@ log col_names:join(",") to flightlog.
 // While hold_throttle is set the throttle goes through the raw control
 // structure rather than LOCK THROTTLE: the two are alternative control models
 // rather than parts that combine, and this script is already raw on pitch and
-// roll. It is re-asserted every tick in the loop below, so anything that takes
-// the axis away is answered within a tick instead of leaving a lock that only
-// looks like it is in force. Clear, the script never touches the axis and the
-// throttle answers to the pilot alone.
+// roll. It is re-asserted every tick the script is engaged, so anything that
+// takes the axis away is answered within a tick instead of leaving a lock that
+// only looks like it is in force. Clear, the script never touches the axis and
+// the throttle answers to the pilot alone -- as it does under the clutch either
+// way, since a suspended loop writes no axis at all.
 
 print "level_flight: holding " + round(target_alt) + " m ASL.".
 print settings.
 print gains.
 print "  logging to " + flightlog + ".".
+print "  action group 9 to take the aircraft; again to hand it back.".
 print "  abort (backspace) to hand controls back.".
 
 // --- control loop ---------------------------------------------------------
@@ -227,21 +270,56 @@ local rows      is 0.
 until done {
   local now is time:seconds.
 
-  // outer loop: altitude error -> pitch deviation from the engagement aoa
-  set pitch_pid:setpoint to aoa_at_engage + alt_pid:update(now, ship:altitude).
+  // The clutch. On the edge into suspension the axes are released and the stick
+  // handed back; on the edge out the script takes a fresh engagement, because a
+  // handback is meant to be the same thing as a new run.
+  //
+  // NEUTRALIZE is asserted once here and not per tick: it drops every axis
+  // including the throttle, so re-asserting it while the pilot flies would keep
+  // taking their throttle away. It is not asserted on the way back in either --
+  // the only thing in the control structure is the zeros this line wrote, and
+  // AFBW and the pilot's stick reach the vessel by another path.
+  local want_suspend is clutch_signal() <> clutch_at_start.
+  if want_suspend <> suspended {
+    set suspended to want_suspend.
+    if suspended {
+      set ship:control:neutralize to true.
+      afbw_restore(afbw_released).
+      print "level_flight: pilot has it -- clutch again to hand back.".
+    } else {
+      afbw_release().     // discarded: the setup flag is what the exit reads
+      // SAS off again. Setup clears it once, which does not cover a pilot who
+      // switched it on to hand-fly: it writes the same axes this script writes
+      // and wins them.
+      set sas to false.
+      // The integral terms carry the deflection the airframe needed before the
+      // pilot took over, at a speed and attitude that are no longer current.
+      alt_pid:reset().
+      pitch_pid:reset().
+      roll_pid:reset().
+      set target_alt to ship:altitude.
+      set alt_pid:setpoint to target_alt.
+      set aoa_at_engage to trim_aoa().
+      print "level_flight: resuming at " + round(target_alt) + " m ASL, aoa "
+          + round(aoa_at_engage, 2) + " deg.".
+    }
+  }
 
-  if hold_throttle { set ship:control:mainthrottle to cruise_throttle. }
-
-  // inner loop: pitch attitude -> elevator
   local pitch_ is pitch_angle().
-  local elevator is pitch_pid:update(now, pitch_).
-  set ship:control:pitch to elevator.
 
-  // wings level (optional -- see hold_wings_level above)
-  local aileron is 0.
-  if hold_wings_level {
-    set aileron to roll_pid:update(now, bank_angle()).
-    set ship:control:roll to aileron.
+  if not suspended {
+    // outer loop: altitude error -> pitch deviation from the engagement aoa
+    set pitch_pid:setpoint to aoa_at_engage + alt_pid:update(now, ship:altitude).
+
+    if hold_throttle { set ship:control:mainthrottle to cruise_throttle. }
+
+    // inner loop: pitch attitude -> elevator
+    set ship:control:pitch to pitch_pid:update(now, pitch_).
+
+    // wings level (optional -- see hold_wings_level above)
+    if hold_wings_level {
+      set ship:control:roll to roll_pid:update(now, bank_angle()).
+    }
   }
 
   // one state row a second, to the console and the log, for tuning feedback
@@ -254,17 +332,23 @@ until done {
                       round(pitch_, 2),
                       round(gamma, 2),
                       round(pitch_ - gamma, 2),
-                      round(elevator, 3),
+                      round(ship:control:pitch, 3),
                       round(bank_angle(), 2),
-                      round(aileron, 3),
+                      round(ship:control:roll, 3),
                       round(throttle, 3),
                       round(ship:control:mainthrottle, 3),
                       round(ship:airspeed, 1),
-                      round(dynamic_pressure(), 2)).
+                      round(dynamic_pressure(), 2),
+                      suspended).
     log row:join(",") to flightlog.
-    // reprint the header before it scrolls out of reach
-    if mod(rows, 20) = 0 { print columns(col_names, col_width). }
-    print columns(row, col_width).
+    // The console takes the columns before clutch, so its row keeps the width
+    // it has always had; the CSV takes all of them.
+    if mod(rows, 20) = 0 {
+      print columns(col_names:sublist(0, console_cols),
+                    col_width:sublist(0, console_cols)).
+    }
+    print columns(row:sublist(0, console_cols),
+                  col_width:sublist(0, console_cols)).
     set rows to rows + 1.
     set last_note to now.
   }

@@ -71,6 +71,16 @@ re-litigate these; if one turns out to be wrong, fix it here.*
   output saturates. `ITERM` is **read-only**, so an integrator cannot be seeded for a
   bumpless handover; `RESET()` clears `ERRORSUM`, `ITERM` and `LASTSAMPLETIME`
   (ksp-kos.github.io/KOS/structures/misc/pidloop.html, read 2026-07-30).
+- **`PIDLoop:RESET()` leaves the next `UPDATE` proportional-only.** `RESET` binds to
+  `ResetI()`, which sets `ErrorSum = 0` and `LastSampleTime = double.MaxValue` — the same
+  value the constructor uses. `Update`'s `if (LastSampleTime < sampleTime)` guard is
+  therefore false on the next tick, so neither the I nor the D term is computed and no dt
+  is measured against the cleared timestamp. The published docs are ambiguous here: they
+  say `RESET` "clears" `LASTSAMPLETIME`, which read as zero would make `dt` the whole game
+  clock and hand the loop a saturating `ITERM` on its first tick. It does not
+  (`src/kOS.Safe/Encapsulation/PIDLoop.cs:129-131, 168, 201-203, 263-267`, read
+  2026-08-13). A reset loop is safe to re-engage mid-flight; what it costs is the integral
+  itself, which must be rebuilt over `kp/ki`.
 - **`dynamic_pressure()` in `reference/original/aero.ks` returns kPa, not Pa**, because
   `air_density()` divides a pressure already converted with `constant:atmtokpa` and so
   returns kg/L — 1.225e-3 at sea level. kOS also supplies `SHIP:Q` directly (sea-level

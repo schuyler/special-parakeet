@@ -206,6 +206,67 @@ to zero before capturing `target_alt`. A level-off phase needs its own
 integral action on vertical speed, for the same reason the pitch loop
 needed one on attitude.
 
+## The clutch: AG9 suspends the loop so the pilot can fly by hand
+
+`level_flight.ks` holds no heading, so changing course meant stopping the script
+and re-running it. Action group 9 now suspends the loop instead: the axes are
+neutralized, AFBW gets the stick back, and the next press takes a fresh
+engagement. AG10 was unavailable, being the terminal toggle.
+
+Suspension is a *change* from the group's state at startup rather than a reading
+of true, because action groups are toggles and a run that exits suspended would
+otherwise leave the next run starting suspended -- the failure `abort` already
+has a workaround for at the top of the script.
+
+Re-engagement re-captures `target_alt`, which makes a handback the same thing as
+the stop-and-restart it replaces, and resets all three PIDs. The reset is the
+expensive part: the register above records `pitch_ki` carrying the *entire*
+settled deflection (`elev` 0.182 at `cmd - pitch` = 0.00), so clearing it drops
+the elevator and the airframe rebuilds over the 2 s integral time. kOS makes
+`ITERM` read-only, so seeding it for a bumpless handover is not on the menu --
+reset or carry a stale value, nothing between.
+
+### The datum is now de-loaded before it is captured
+
+The pilot hands back in whatever attitude he leaves the aircraft in, which broke
+the assumption the angle-of-attack datum rested on. Angle of attack is stable
+against *flight path* -- the reason it is the datum -- but not against bank: a
+turn needs a load factor `n = 1/cos(bank)` and the angle of attack carries it,
+half again at 45 degrees and double at 60. A datum sampled mid-turn is inflated
+by exactly that, and `pitch_range` bounds deviation from the datum, so the
+inflation eats the loop's authority the same way `level_flight_82698.csv`'s
+climb-inflated pitch datum did.
+
+`trim_aoa()` multiplies by `cos(bank)` to recover the wings-level angle, with
+bank limited to 60 degrees in the correction because the factor runs away past
+there and a datum of zero is a command to dive. Setup and re-engagement both go
+through it, so the two capture the same quantity.
+
+**Unflown.** The correction is derived, not measured, and no flight has yet
+engaged far enough from level for it to matter.
+
+### What the first flight has to show
+
+- `clutch` flips, and the edge print appears. Whether the stick button fires it
+  while AFBW is disabled is unknown -- AFBW's `rightClickDisabled` guards its
+  polling loop and button dispatch is *inferred* to live there. Keyboard `9` is
+  the expected trigger.
+- Suspended rows: `elev` and `ail` read 0 *while* `bank` and `pitch` move under
+  the stick. The readback alone proves only that kOS's stored state was cleared,
+  not that kOS stopped applying it; the airframe responding is the witness.
+- First engaged row after handback: `err` bounded by vertical speed times the
+  1 s row lag, not by the size of the excursion.
+- Peak `err` and time back inside 10 m after handback, against 20.8 m plus the
+  ~21% scatter this register puts on a single figure. That 20.8 flew with the
+  *pitch* datum, so no fresh-engagement peak exists for the current code -- a run
+  that engages normally before the first clutch press writes the missing baseline
+  into the same log.
+- `thr` against `cthr` across both edges. No prediction: the six logged flights
+  show `cthr` 0 with the engines running under the setup NEUTRALIZE, so what a
+  mid-flight one plus an AFBW re-enable does is unwitnessed.
+- `bank` and `tas` on the handback row, which say whether the `cos(bank)`
+  correction was ever exercised.
+
 ## Smaller items
 
 - **`pitch_range` clamps deviation from the engagement datum**, not
