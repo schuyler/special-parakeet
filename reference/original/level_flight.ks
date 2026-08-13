@@ -27,7 +27,6 @@
 runoncepath("aero").   // pitch_angle(), bank_angle(), angle_of_ascent(),
                        // dynamic_pressure()
 runoncepath("afbw").   // afbw_release(), afbw_restore()
-runoncepath("columns").  // columns()
 
 // --- tunables -------------------------------------------------------------
 // The pitch deviation from aoa_at_engage the outer loop may command, either
@@ -113,9 +112,9 @@ local roll_pid  is pidloop(roll_kp,  roll_ki,  roll_kd,  -1, 1).
 
 // --- state row ------------------------------------------------------------
 // One row of state per second, rendered two ways from one list of values so
-// the console and the CSV cannot drift apart. Column widths hold the widest
-// value each column can produce; a value that outgrows its width loses its
-// leading space and nothing else.
+// the console and the CSV cannot drift apart: the CSV joins the list, the
+// console prints it down the screen a value to a line. Nothing scrolls, so
+// what is on the screen is the current state rather than a history of it.
 //
 // The three angles the pitch cascade lives among, all in degrees:
 //   pitch -- nose above the horizon, what the inner loop tracks
@@ -140,14 +139,35 @@ local roll_pid  is pidloop(roll_kp,  roll_ki,  roll_kd,  -1, 1).
 // how much force a given elevator deflection produces. The deflection needed
 // to hold an attitude goes as 1/q, which makes elev alone meaningless across
 // conditions: two flights are only comparable through elev x q.
-// clutch is whether the pilot holds the aircraft on this row. It is last, and
-// the console renders only the columns before it, so the console row keeps its
-// width; the handover is announced in prose when it happens.
+// clutch is whether the pilot holds the aircraft on this row.
 local col_names is list("t", "alt", "err", "cmd", "pitch", "gamma", "aoa",
                         "elev", "bank", "ail", "thr", "cthr", "tas", "q",
                         "clutch").
-local col_width is list(8, 8, 7, 6, 6, 6, 6, 7, 7, 7, 6, 7, 6, 8, 8).
-local console_cols is 14.
+
+// Screen rows the fixed display occupies: a status line, then one line per
+// value below it.
+local status_row  is 1.
+local readout_top is 3.
+
+// Values are right-aligned in a fixed-width field, which is what erases the
+// tail of a number that has shrunk: 0.2 printed over -10.53 without it leaves
+// 0.2.53 on the screen.
+function show_readout {
+  parameter values.
+  local i is 0.
+  until i >= values:length {
+    print col_names[i]:padright(8) + ("" + values[i]):padleft(10)
+        at (1, readout_top + i).
+    set i to i + 1.
+  }
+}
+
+// The loop never scrolls, so a message that would have been printed overwrites
+// the status line instead.
+function show_status {
+  parameter text.
+  print text:padright(terminal:width - 2) at (1, status_row).
+}
 
 // --- setup ----------------------------------------------------------------
 // KSP's abort action group is a toggle, and the control loop below ends when
@@ -155,8 +175,11 @@ local console_cols is 14.
 // run would end on its first tick, having written one tick of controls and no
 // log rows. Clear it, and say so: a script that silently unsets an action
 // group its pilot set is harder to reason about than one that announces it.
+// The screen is cleared before the loop, so this is carried to the status line
+// rather than printed here, where it would be wiped before it was read.
+local abort_note is "".
 if abort {
-  print "level_flight: abort was latched from an earlier run; clearing it.".
+  set abort_note to "abort latch from an earlier run cleared.  ".
   set abort to false.
 }
 
@@ -244,12 +267,15 @@ log col_names:join(",") to flightlog.
 // the throttle answers to the pilot alone -- as it does under the clutch either
 // way, since a suspended loop writes no axis at all.
 
-print "level_flight: holding " + round(target_alt) + " m ASL.".
-print settings.
-print gains.
-print "  logging to " + flightlog + ".".
-print "  action group 9 to take the aircraft; again to hand it back.".
-print "  abort (backspace) to hand controls back.".
+// The screen is cleared because everything below it is written at a fixed
+// position. What the settings and gains say is in the CSV's '#' lines, which is
+// where a flight is judged from; the top line keeps only what a pilot needs at
+// a glance while flying.
+clearscreen.
+print "level_flight  " + round(target_alt) + " m ASL  aoa "
+    + round(aoa_at_engage, 2) + "  " + flightlog at (1, 0).
+show_status(abort_note
+    + "AG9 hands the aircraft over; abort (backspace) ends the run.").
 
 // --- control loop ---------------------------------------------------------
 // Let go of every axis before taking the ones this script flies. The raw
@@ -266,7 +292,6 @@ set ship:control:neutralize to true.
 // reversed for your build -- negate the pitch_pid output (or its gains).
 local done      is false.
 local last_note is time:seconds.
-local rows      is 0.
 until done {
   local now is time:seconds.
 
@@ -285,7 +310,7 @@ until done {
     if suspended {
       set ship:control:neutralize to true.
       afbw_restore(afbw_released).
-      print "level_flight: pilot has it -- clutch again to hand back.".
+      show_status("pilot has it -- AG9 again to hand back.").
     } else {
       afbw_release().     // discarded: the setup flag is what the exit reads
       // SAS off again. Setup clears it once, which does not cover a pilot who
@@ -300,8 +325,8 @@ until done {
       set target_alt to ship:altitude.
       set alt_pid:setpoint to target_alt.
       set aoa_at_engage to trim_aoa().
-      print "level_flight: resuming at " + round(target_alt) + " m ASL, aoa "
-          + round(aoa_at_engage, 2) + " deg.".
+      show_status("resuming at " + round(target_alt) + " m ASL, aoa "
+          + round(aoa_at_engage, 2) + " deg.").
     }
   }
 
@@ -341,15 +366,7 @@ until done {
                       round(dynamic_pressure(), 2),
                       suspended).
     log row:join(",") to flightlog.
-    // The console takes the columns before clutch, so its row keeps the width
-    // it has always had; the CSV takes all of them.
-    if mod(rows, 20) = 0 {
-      print columns(col_names:sublist(0, console_cols),
-                    col_width:sublist(0, console_cols)).
-    }
-    print columns(row:sublist(0, console_cols),
-                  col_width:sublist(0, console_cols)).
-    set rows to rows + 1.
+    show_readout(row).
     set last_note to now.
   }
 
@@ -363,4 +380,4 @@ set ship:control:roll  to 0.
 set ship:control:neutralize to true.
 afbw_restore(afbw_released).
 if sas_was_on { set sas to true. }
-print "level_flight: released.".
+show_status("released.  The readout above is the last row logged.").
