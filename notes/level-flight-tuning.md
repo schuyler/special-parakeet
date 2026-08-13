@@ -209,9 +209,11 @@ needed one on attitude.
 ## The clutch: a keystroke suspends the loop so the pilot can fly by hand
 
 `level_flight.ks` holds no heading, so changing course meant stopping the script
-and re-running it. A key typed into the terminal now suspends the loop instead:
+and re-running it. Enter typed into the terminal now suspends the loop instead:
 the axes are neutralized, SAS and AFBW go back the way they were found, and the
-next key takes a fresh engagement.
+next Enter takes a fresh engagement. Enter because nothing else in kOS answers
+to it while a program is running, and because a clutch that any keystroke can
+throw makes the terminal a control surface by accident.
 
 **It was an action group first, and that is what `level_flight_39147.csv`
 falsified.** The clutch reads `True` on all 78 rows from t=39158.3 to impact at

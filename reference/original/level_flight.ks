@@ -10,8 +10,8 @@
 // Throttle stays the pilot's unless hold_throttle is set. The present
 // altitude is captured once at start and held.
 //
-// A key typed into the terminal suspends the loop so the pilot can fly by hand
-// -- changing heading, which this script does not control -- and the next key
+// Enter typed into the terminal suspends the loop so the pilot can fly by hand
+// -- changing heading, which this script does not control -- and the next Enter
 // hands it back. Re-engaging captures the altitude it is given, so a handback
 // is the same thing as a fresh run.
 //
@@ -51,10 +51,10 @@ local cruise_throttle  is 0.5.    // the setting hold_throttle pins the
 local hold_wings_level is true.   // set FALSE to test whether the airframe
                                   // holds its wings level on its own.
 
-// How long the clutch ignores further keys after it has toggled. A held key
-// repeats, and the loop runs every physics tick, so without this one key would
-// toggle the clutch tens of times a second. Longer than a keyboard's repeat
-// interval, short enough not to swallow a deliberate second press.
+// How long the clutch ignores Enter after it has toggled. A held key repeats,
+// and the loop runs every physics tick, so without this one press would toggle
+// the clutch tens of times a second. Longer than a keyboard's repeat interval,
+// short enough not to swallow a deliberate second press.
 local clutch_debounce is 0.5.
 
 // Gains are named rather than written into the constructors so the log header
@@ -195,10 +195,10 @@ local afbw_released is afbw_release().
 local sas_was_on is sas.
 if sas_was_on { set sas to false. }
 
-// The clutch is a key typed into the terminal, not an action group: the readout
+// The clutch is Enter typed into the terminal, not an action group: the readout
 // is here, so this is where the pilot is looking, and a keystroke the terminal
-// has focus for never reaches an action group anyway. Any key will do -- there
-// is nothing else to type at.
+// has focus for never reaches an action group anyway. Enter because nothing
+// else in kOS answers to it while a program is running.
 local suspended         is false.
 local clutch_dead_until is 0.
 
@@ -275,7 +275,7 @@ clearscreen.
 print "level_flight  " + round(target_alt) + " m ASL  aoa "
     + round(aoa_at_engage, 2) + "  " + flightlog at (1, 0).
 show_status(abort_note
-    + "any key here hands the aircraft over; abort ends the run.").
+    + "Enter here hands the aircraft over; abort ends the run.").
 
 // --- control loop ---------------------------------------------------------
 // Let go of every axis before taking the ones this script flies. The raw
@@ -300,9 +300,9 @@ until done {
   // fresh engagement, because a handback is meant to be the same thing as a new
   // run.
   //
-  // Waiting keys are always drained, whether or not this press is the one that
-  // toggles, so a key held down through the debounce does not queue up toggles
-  // to spend afterwards.
+  // Every waiting key is consumed whether or not it is the one that toggles, so
+  // keys the clutch ignores cannot pile up in the queue. ENTER is an alias for
+  // RETURN -- one character -- so one comparison covers both spellings.
   //
   // NEUTRALIZE is asserted once here and not per tick: it drops every axis
   // including the throttle, so re-asserting it while the pilot flies would keep
@@ -310,8 +310,8 @@ until done {
   // the only thing in the control structure is the zeros this line wrote, and
   // AFBW and the pilot's stick reach the vessel by another path.
   if terminal:input:haschar {
-    terminal:input:clear().
-    if now > clutch_dead_until {
+    local key is terminal:input:getchar().
+    if key = terminal:input:enter and now > clutch_dead_until {
       set clutch_dead_until to now + clutch_debounce.
       set suspended to not suspended.
       if suspended {
@@ -322,7 +322,7 @@ until done {
         // back an aircraft configured differently from the one they were
         // flying, with nothing holding it if they look away.
         if sas_was_on { set sas to true. }
-        show_status("pilot has it -- any key to hand back.").
+        show_status("pilot has it -- Enter to hand back.").
       } else {
         afbw_release().   // discarded: the setup flag is what the exit reads
         // SAS off again: it writes the same axes this script writes and wins
