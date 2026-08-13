@@ -206,17 +206,50 @@ to zero before capturing `target_alt`. A level-off phase needs its own
 integral action on vertical speed, for the same reason the pitch loop
 needed one on attitude.
 
-## The clutch: AG9 suspends the loop so the pilot can fly by hand
+## The clutch: a keystroke suspends the loop so the pilot can fly by hand
 
 `level_flight.ks` holds no heading, so changing course meant stopping the script
-and re-running it. Action group 9 now suspends the loop instead: the axes are
-neutralized, AFBW gets the stick back, and the next press takes a fresh
-engagement. AG10 was unavailable, being the terminal toggle.
+and re-running it. A key typed into the terminal now suspends the loop instead:
+the axes are neutralized, SAS and AFBW go back the way they were found, and the
+next key takes a fresh engagement.
 
-Suspension is a *change* from the group's state at startup rather than a reading
-of true, because action groups are toggles and a run that exits suspended would
-otherwise leave the next run starting suspended -- the failure `abort` already
-has a workaround for at the top of the script.
+**It was an action group first, and that is what `level_flight_39147.csv`
+falsified.** The clutch reads `True` on all 78 rows from t=39158.3 to impact at
+35 m: the take-over press registered, the hand-back press never did. No resume
+happened even momentarily -- `alt + err` is 6410 on every one of those rows, so
+the engagement datum was never re-captured, which it would have been by any
+resume edge however brief. A focused kOS terminal takes the keystroke, and the
+terminal is where the readout is, so the pilot is looking at the one window in
+which the trigger does not work. Reading the key the terminal already has is the
+answer, and it removes the reason for the change-detection scheme with it: an
+action group is state that outlives the run and can be parked either way, while
+a keystroke *is* the edge.
+
+Waiting keys are drained whether or not the press toggles, and a 0.5 s debounce
+holds off the repeat of a held key -- the loop runs every physics tick, so
+without it one key would toggle the clutch tens of times a second.
+
+### SAS must go back on suspension, not only at exit
+
+The same flight. `sas_was_on` reads `True`, so the pilot was flying with SAS
+before the run; setup switched it off; the suspend edge left it off. The clutch
+therefore handed back an aircraft configured differently from the one the pilot
+had been flying, with no autopilot *and* no SAS. A missed keypress that should
+have been an annoyance was 77 seconds of unattended flight instead: a zoom climb
+to 9013 m at full throttle, then a dive to the ground at 780 m/s.
+
+The suspend edge now restores `sas_was_on`, symmetrically with the resume edge
+that already clears it. This was filed under "not in scope" on the argument that
+a pilot who wants SAS can press T; that argument was wrong, because the pilot
+never switched it off and had no reason to know it was.
+
+### Confirmed by the same flight
+
+The axes really do release. `elev` and `ail` read 0 from the clutch row onward
+while `pitch` and `bank` moved freely -- the discriminating pair, since a zero
+readback alone would only witness that kOS's stored control state was cleared.
+The nose-drop at the handover is the elevator releasing from 0.401: `pitch` goes
+5.49 to -4.26 in the one second across it.
 
 Re-engagement re-captures `target_alt`, which makes a handback the same thing as
 the stop-and-restart it replaces, and resets all three PIDs. The reset is the

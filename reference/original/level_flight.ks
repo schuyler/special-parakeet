@@ -10,10 +10,10 @@
 // Throttle stays the pilot's unless hold_throttle is set. The present
 // altitude is captured once at start and held.
 //
-// The clutch action group suspends the loop so the pilot can fly by hand --
-// changing heading, which this script does not control -- and hands it back
-// without a restart. Re-engaging captures the altitude it is given, so a
-// handback is the same thing as a fresh run.
+// A key typed into the terminal suspends the loop so the pilot can fly by hand
+// -- changing heading, which this script does not control -- and the next key
+// hands it back. Re-engaging captures the altitude it is given, so a handback
+// is the same thing as a fresh run.
 //
 // Why the pitch path is TWO loops and not one: elevator drives pitch RATE,
 // which integrates to pitch, to flight-path angle, to vertical speed, to
@@ -51,11 +51,11 @@ local cruise_throttle  is 0.5.    // the setting hold_throttle pins the
 local hold_wings_level is true.   // set FALSE to test whether the airframe
                                   // holds its wings level on its own.
 
-// The action group that hands the aircraft to the pilot and takes it back.
-// Read through a function because kerboscript has no AG[n] accessor: the group
-// is an identifier, so this is the one place to change it. AG10 is the terminal
-// toggle on this airframe.
-function clutch_signal { return ag9. }
+// How long the clutch ignores further keys after it has toggled. A held key
+// repeats, and the loop runs every physics tick, so without this one key would
+// toggle the clutch tens of times a second. Longer than a keyboard's repeat
+// interval, short enough not to swallow a deliberate second press.
+local clutch_debounce is 0.5.
 
 // Gains are named rather than written into the constructors so the log header
 // can record them: a stack of tuning CSVs that does not say which gains
@@ -195,12 +195,12 @@ local afbw_released is afbw_release().
 local sas_was_on is sas.
 if sas_was_on { set sas to false. }
 
-// The clutch group is a toggle, so a run that exits while the pilot holds the
-// aircraft leaves it set. Suspension is therefore a change from whatever it
-// reads now, not a reading of true: the state it happens to be parked in never
-// matters, and no action group of the pilot's gets written.
-local clutch_at_start is clutch_signal().
-local suspended       is false.
+// The clutch is a key typed into the terminal, not an action group: the readout
+// is here, so this is where the pilot is looking, and a keystroke the terminal
+// has focus for never reaches an action group anyway. Any key will do -- there
+// is nothing else to type at.
+local suspended         is false.
+local clutch_dead_until is 0.
 
 local target_alt is ship:altitude.        // capture present altitude (ASL)
 set alt_pid:setpoint  to target_alt.
@@ -249,7 +249,7 @@ local settings is "# target_alt " + round(target_alt) + " m ASL"
     + "  hold_wings_level " + hold_wings_level
     + "  afbw_released " + afbw_released
     + "  sas_was_on " + sas_was_on
-    + "  clutch_at_start " + clutch_at_start.
+    + "  clutch_debounce " + clutch_debounce + " s".
 local gains is "# gains (kp ki kd)  alt " + alt_kp + " " + alt_ki + " " + alt_kd
     + "  pitch " + pitch_kp + " " + pitch_ki + " " + pitch_kd
     + "  roll " + roll_kp + " " + roll_ki + " " + roll_kd.
@@ -275,7 +275,7 @@ clearscreen.
 print "level_flight  " + round(target_alt) + " m ASL  aoa "
     + round(aoa_at_engage, 2) + "  " + flightlog at (1, 0).
 show_status(abort_note
-    + "AG9 hands the aircraft over; abort (backspace) ends the run.").
+    + "any key here hands the aircraft over; abort ends the run.").
 
 // --- control loop ---------------------------------------------------------
 // Let go of every axis before taking the ones this script flies. The raw
@@ -295,38 +295,50 @@ local last_note is time:seconds.
 until done {
   local now is time:seconds.
 
-  // The clutch. On the edge into suspension the axes are released and the stick
-  // handed back; on the edge out the script takes a fresh engagement, because a
-  // handback is meant to be the same thing as a new run.
+  // The clutch. On the edge into suspension the axes are released and the
+  // aircraft handed back as it was found; on the edge out the script takes a
+  // fresh engagement, because a handback is meant to be the same thing as a new
+  // run.
+  //
+  // Waiting keys are always drained, whether or not this press is the one that
+  // toggles, so a key held down through the debounce does not queue up toggles
+  // to spend afterwards.
   //
   // NEUTRALIZE is asserted once here and not per tick: it drops every axis
   // including the throttle, so re-asserting it while the pilot flies would keep
   // taking their throttle away. It is not asserted on the way back in either --
   // the only thing in the control structure is the zeros this line wrote, and
   // AFBW and the pilot's stick reach the vessel by another path.
-  local want_suspend is clutch_signal() <> clutch_at_start.
-  if want_suspend <> suspended {
-    set suspended to want_suspend.
-    if suspended {
-      set ship:control:neutralize to true.
-      afbw_restore(afbw_released).
-      show_status("pilot has it -- AG9 again to hand back.").
-    } else {
-      afbw_release().     // discarded: the setup flag is what the exit reads
-      // SAS off again. Setup clears it once, which does not cover a pilot who
-      // switched it on to hand-fly: it writes the same axes this script writes
-      // and wins them.
-      set sas to false.
-      // The integral terms carry the deflection the airframe needed before the
-      // pilot took over, at a speed and attitude that are no longer current.
-      alt_pid:reset().
-      pitch_pid:reset().
-      roll_pid:reset().
-      set target_alt to ship:altitude.
-      set alt_pid:setpoint to target_alt.
-      set aoa_at_engage to trim_aoa().
-      show_status("resuming at " + round(target_alt) + " m ASL, aoa "
-          + round(aoa_at_engage, 2) + " deg.").
+  if terminal:input:haschar {
+    terminal:input:clear().
+    if now > clutch_dead_until {
+      set clutch_dead_until to now + clutch_debounce.
+      set suspended to not suspended.
+      if suspended {
+        set ship:control:neutralize to true.
+        afbw_restore(afbw_released).
+        // SAS goes back the way it was found. The pilot did not switch it off --
+        // this script did, at setup -- so a suspension that left it off hands
+        // back an aircraft configured differently from the one they were
+        // flying, with nothing holding it if they look away.
+        if sas_was_on { set sas to true. }
+        show_status("pilot has it -- any key to hand back.").
+      } else {
+        afbw_release().   // discarded: the setup flag is what the exit reads
+        // SAS off again: it writes the same axes this script writes and wins
+        // them.
+        set sas to false.
+        // The integral terms carry the deflection the airframe needed before
+        // the pilot took over, at a speed and attitude no longer current.
+        alt_pid:reset().
+        pitch_pid:reset().
+        roll_pid:reset().
+        set target_alt to ship:altitude.
+        set alt_pid:setpoint to target_alt.
+        set aoa_at_engage to trim_aoa().
+        show_status("resuming at " + round(target_alt) + " m ASL, aoa "
+            + round(aoa_at_engage, 2) + " deg.").
+      }
     }
   }
 
