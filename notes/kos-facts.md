@@ -55,6 +55,15 @@ re-litigate these; if one turns out to be wrong, fix it here.*
   script that had stopped writing the axis. `SET SHIP:CONTROL:NEUTRALIZE TO TRUE` is what
   releases; writing zero is a command, not a release
   (ksp-kos.github.io/KOS/commands/flight/raw.html).
+- **A raw `mainthrottle` of zero is neutral, and a neutral throttle is the pilot's
+  setting, not idle.** With the pilot's throttle open, a script writing
+  `ship:control:mainthrottle` can command every value *except* closed: nonzero commands
+  reach the engines exactly, but at zero the pilot's setting shows through
+  (autopilot_39176.csv: cthr 0.022 ran the engines at 0.025, cthr 0 ran them at the
+  pilot's 0.42, sending a speed loop that wanted idle into a speed runaway). Zero
+  `SHIP:CONTROL:PILOTMAINTHROTTLE` first if a commanded zero must close the throttle.
+  Which layer implements the passthrough — kOS or KSP's own axis handling — is not
+  established; the boundary was measured between cthr 0.002 and 0.022.
 - **`and` short-circuits.** "kerboscript doesn't bother calculating the righthand side once
   the lefthand side is false", so `if i >= 2 and list[i-2] …` is safe on the first pass
   (ksp-kos.github.io/KOS/language/features.html, read 2026-07-30). Pre-1.0 builds did not,
@@ -94,6 +103,14 @@ re-litigate these; if one turns out to be wrong, fix it here.*
   and 0.989, the last with AFBW confirmed switched off by the script. The kOS-AFBW bridge
   now clears the latch inside its `ENABLED` setter, and only on a write — so `afbw.ks`
   writes `ENABLED` unconditionally rather than skipping when it already reads false.
+- **`kuniverse:timewarp:rate` ramps through fractional values between physics-warp
+  settings** — rows at 1.8, 2.2, and 3.9 caught mid-transition (autopilot_39188.csv,
+  autopilot_40577.csv) — so code gating on the rate needs inequalities, not equality,
+  and anything scaled by it should tolerate a continuous ramp.
+- **A running program is the copy loaded at `run`.** Editing the `.ks` on the archive
+  changes nothing in flight; the edit flies only after the program is stopped and re-run.
+  Check the log header for a marker the edit writes before attributing flight behaviour
+  to it.
 - **Trim goes through `ship:control:pilotpitchtrim`, not `ship:control:pitchtrim`.** The
   raw-control one "has no real effect and is just here for completeness" — KSP reads trim
   only off the *pilot's* control structure, never an autopilot's. The pilot ones are
