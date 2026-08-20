@@ -48,13 +48,18 @@ local arrival_radius is 500.
 // aoa_at_engage datum they were validated against (see pitch_pid:setpoint
 // below) -- but that flight exercised level_flight.ks's simpler cascade,
 // not this one, so they are not yet evidence for this script.
-// alt_pid's kd is unflown. PIDLoop differentiates the measurement, not the
-// error (notes/kos-facts.md), and this loop's measurement is altitude, so
-// kd is damping on climb rate: 0.1 opposes each 20 m/s of climb with 2 deg
-// of pitch. The argument for carrying damping at all is that the climb rate
-// a pitch deviation produces scales with airspeed, so a proportional gain
-// witnessed at one speed is underdamped at a higher one; the damping term
-// is what lets one gain set span speeds.
+// alt_pid's kd: PIDLoop differentiates the measurement, not the error
+// (notes/kos-facts.md), and this loop's measurement is altitude, so kd is
+// damping on climb rate: 0.1 opposes each 20 m/s of climb with 2 deg of
+// pitch. The argument for carrying damping at all is that the climb rate a
+// pitch deviation produces scales with airspeed, so a proportional gain
+// witnessed at one speed is underdamped at a higher one; the damping term is
+// what lets one gain set span speeds. Witnessed at 438 m/s
+// (autopilot_39445.csv, error settling to under 1 m) and at 770 m/s, q 80
+// (autopilot_41798.csv, an 830 m engagement excursion recovered through one
+// decaying overshoot) -- where kd 0 at 712 m/s grew a ~50 s limit cycle for
+// as long as it ran (autopilot_39414.csv). The sustained bank_max turn that
+// 39414 flew has not been reflown since kd went in.
 local pitch_range is 30.  // deviation from the load-factor datum alt_pid may
                           // command, either way; ported from level_flight.ks,
                           // where no flight has commanded more than about 7 deg.
@@ -91,6 +96,21 @@ local pitch_kp0 is pitch_pid:kp.
 local pitch_kd0 is pitch_pid:kd.
 local roll_kp0  is roll_pid:kp.
 local roll_kd0  is roll_pid:kd.
+
+// The climb rate a degree of pitch buys scales with airspeed, so airspeed is
+// the altitude loop's plant gain: pitch deviation -> climb rate -> altitude.
+// Above alt_v_ref, alt_pid's output is scaled by alt_v_ref / airspeed so
+// that pitch times airspeed -- climb rate commanded per metre of error --
+// holds the value the gains were witnessed at; below it the factor is 1 and
+// every flown condition is unchanged. alt_v_ref is the fastest airspeed the
+// unscaled gains are witnessed stable at: 770 m/s (autopilot_41798.csv). It
+// is a property of the gain set's evidence, not of the airframe -- a faster
+// clean flight raises it; changing craft does not move it. The
+// scaling itself is unflown; the unscaled loop at 1013 m/s, 20.7 km rode a
+// bounded ~28 s limit cycle, err +/-130 m with cmd swinging 13 deg and the
+// throttle railing both ends chasing the induced-drag pumping
+// (autopilot_42344.csv).
+local alt_v_ref is 770.
 
 // --- state row ------------------------------------------------------------
 // One row of state per second, rendered two ways from one list of values so
@@ -131,10 +151,15 @@ local roll_kd0  is roll_pid:kd.
 // game time each physics tick advances, so every loop samples the airframe
 // that much more coarsely; gains witnessed at one rate are not evidence at
 // another, and rows are only comparable through this column.
+// mass is ship:mass in tonnes. In cruise nothing leaves the ship but burned
+// fuel, so across a settled window the mass delta over the ground distance
+// covered is fuel per metre -- the J of
+// notes/level-flight-fuel-optimization.md -- with no thrust or drag model in
+// the way. Rounded to 10 g, about a minute's resolution on a trimmed burn.
 local col_names is list("t", "alt", "err", "cmd", "pitch", "gamma", "aoa",
                         "elev", "bankcmd", "bank", "ail",
                         "beta", "hdgerr", "wp", "dist", "sperr", "thr", "cthr",
-                        "tas", "q", "warp").
+                        "tas", "q", "warp", "mass").
 
 // Screen rows the fixed display occupies: a status line, then one line per
 // value below it.
@@ -234,6 +259,7 @@ local settings is "# target_alt " + round(target_alt) + " m ASL"
     + "  arrival_radius " + arrival_radius + " m"
     + "  n_max " + n_max
     + "  bank_max " + round(bank_max, 1) + " deg"
+    + "  alt_v_ref " + alt_v_ref + " m/s"
     + "  waypoints " + route:length
     + "  afbw_released " + afbw_released
     + "  throttle_release_bound " + afbw_throttle_release_bound()
@@ -339,7 +365,8 @@ until done {
   local pitch_ is pitch_angle().
   local load_factor is 1 / cos(min(abs(bank_), bank_max)).
   set pitch_pid:setpoint to aoa_at_engage * load_factor
-                            + alt_pid:update(now, ship:altitude).
+                            + alt_pid:update(now, ship:altitude)
+                              * min(1, alt_v_ref / max(ship:airspeed, 1)).
 
   // inner loops -> surfaces and throttle. warp_ is floored at 1 because the
   // rate ramps through fractional values on the way between settings
@@ -385,7 +412,8 @@ until done {
                       round(ship:control:mainthrottle, 3),
                       round(ship:airspeed, 1),
                       round(dynamic_pressure(), 2),
-                      round(warp_, 1)).
+                      round(warp_, 1),
+                      round(ship:mass, 5)).
     log row:join(",") to flightlog.
     show_readout(row).
     set last_note to now.

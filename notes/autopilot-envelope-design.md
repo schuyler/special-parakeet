@@ -1,0 +1,110 @@
+# Craft-agnostic autopilot: requirements and architecture direction
+
+*Design note, no code yet. Companion to `level-flight-fuel-optimization.md` (the
+optimizer that will sit on top) and successor-in-spirit to the scheduling work in
+`reference/original/autopilot.ks` (the warp and airspeed scalings, which are point
+instances of the laws below). Registers the direction; the migration ladder at the end
+is the plan of record for getting there without abandoning the evidence discipline.*
+
+## Requirements
+
+Fly a range of aircraft — subsonic, supersonic, and orbit-capable — at fuel-efficient
+speeds, with and without physics warp, without retuning the control loops per craft.
+
+What the envelope implies:
+
+- **Fuel-efficient cruise is boundary cruise.** For overpowered airframes the optimum
+  may be interior, but the expected case (see the optimizer note) is trim throttle
+  near 1 at the highest altitude the engine holds. The control law's hardest duty
+  station is therefore thin air, thin thrust margin, high trim angle of attack — the
+  regime where surface authority is weakest and the altitude and speed loops couple
+  most strongly through induced drag.
+- **Orbit-capable craft mode-switch their engines**, so available thrust is
+  discontinuous in flight. Anything tuned in throttle units breaks across the switch.
+- **Warp multiplies the sample step**, so every loop's stability argument must survive
+  a 4x coarser sampling of the same airframe.
+
+## The units test
+
+A gain's units diagnose its craft-dependence. If the units contain only kinematic
+quantities — metres, seconds, degrees of attitude, g — the gain can be stated
+craft-free: its plant is physics shared by every aircraft. If the units contain
+surface deflection, throttle fraction, or force, the gain owns craft physics and no
+argument will free it; it can only be scheduled, normalized, or measured.
+
+Applied to the current cascade:
+
+| loop | gain units | plant gain | craft in it? |
+|---|---|---|---|
+| altitude → pitch | deg per m | climb rate per pitch = TAS | no — kinematics |
+| heading → bank | deg per deg | turn rate per bank = g·tan(bank)/v | no — kinematics |
+| speed → throttle | throttle per (m/s) | accel per throttle = thrust/mass | yes, but queryable |
+| pitch → elevator | deflection per deg | authority·q / inertia | yes, irreducibly |
+| bank → aileron | deflection per deg | authority·q / inertia | yes, irreducibly |
+
+## The layer stack
+
+- **Outer loops in kinematic units, craft-free forever.** Altitude error commands a
+  climb rate; heading error commands a turn rate. Conversion to attitude is physics:
+  pitch = arcsin(vs/tas) + trim AoA datum, bank = arctan(v·ω/g), load factor from
+  bank as now. The gains become chosen time constants — how aggressively to close an
+  error is policy, not a craft property — and never need a flight to transfer between
+  airframes. (This dissolves the current alt_v_ref scaling: a climb-rate command
+  divided by TAS *is* that scaling, stated in the right units from the start.)
+- **Throttle normalized by queryable physics.** The speed (or, later, energy) gain is
+  stated in m/s² per m/s and converted to throttle through live
+  `ship:mass / ship:availablethrust`. Engine count, engine type, and mode switches
+  drop out of the tuning; what remains assumes only that thrust responds roughly
+  proportionally to throttle, with spool lag as the residual unmodelled dynamic.
+- **Attitude loops carry the craft, contained by scheduling.** The irreducible
+  per-craft core is two PID loops. Scheduling laws with craft-free arguments contain
+  their condition-dependence: gains divided by warp rate (bandwidth × sample step
+  held constant — flown, autopilot_40577.csv) and by q relative to a reference
+  (deflection per attitude goes as 1/q). What remains after scheduling is
+  authority-over-inertia, one number per axis per craft. Options in order of
+  ambition: accept one conservative tune per craft family (time-scale separation
+  makes inner tuning uncritical); or measure it at engagement with a brief surface
+  doublet — pitch acceleration per deflection per q — extending the datum-capture
+  philosophy one level down. The doublet is a project, not a patch; it earns
+  consideration only if a shared conservative tune demonstrably fails to span craft.
+- **An envelope card per craft: limits, not gains.** Stall AoA floor, flameout
+  ceiling, structural n_max. Not queryable, not removable by architecture, required
+  as clamps by boundary cruise (the optimizer must not discover flameout
+  empirically). One certification flight per craft gathers them. This is the whole
+  per-craft artifact once the layers above exist.
+- **TECS as the outer-loop endgame.** Pitch-for-altitude/throttle-for-speed couples
+  worst exactly at the fuel-optimal boundary: with the throttle railed there is no
+  speed control left, and altitude corrections pump speed through induced drag
+  (autopilot_42344.csv rode that limit cycle at 1013 m/s, 20.7 km). TECS reassigns:
+  throttle commands total energy rate, pitch commands the energy split between
+  height and speed. Under throttle saturation it degrades gracefully into a pure
+  energy trade with an explicit priority (protect speed floor over altitude). Part
+  VI's energy framing arrives at the same place, so the register should design
+  toward TECS even while shipping the simpler kinematic loops first.
+
+## Migration ladder
+
+One loop per flight, each step with a testable signature, so the evidence chain is
+extended rather than re-based wholesale. Order chosen so the least-witnessed loops
+convert first:
+
+1. Heading loop → turn-rate command (current hdg kp has no flown evidence to lose).
+2. Altitude loop → climb-rate command (retires alt_v_ref; signature: today's
+   1013 m/s condition settles like the 438 m/s one).
+3. Throttle → thrust/mass normalization (signature: trim behaviour unchanged at a
+   witnessed condition; then a mode-switch or big-altitude-change flight).
+4. Attitude loops → q-scheduling around a reference q (signature: low-q roll
+   sluggishness at 20 km improves without touching low-altitude behaviour).
+5. Envelope card + clamps (prerequisite for optimizer flights near the boundary).
+6. TECS restructure of the outer pair, if boundary cruise keeps demanding it.
+7. The cruise optimizer (its own note) on top.
+
+## Open questions
+
+- Fleet definition: which airframes actually certify the "one conservative attitude
+  tune spans a family" claim.
+- Whether the doublet auto-calibration ever earns its complexity.
+- Where the transonic drag rise needs explicit handling (speed commands that avoid
+  parking in the ridge) versus being the optimizer's problem alone.
+- TECS gain units and priority policy under saturation — design before implementing
+  step 6.
