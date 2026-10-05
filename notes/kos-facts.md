@@ -122,3 +122,10 @@ re-litigate these; if one turns out to be wrong, fix it here.*
   *actively writing* raw `ship:control:pitch` is still untested — that flight neutralized
   the raw axes first, which is exactly the case it does not cover
   (ksp-kos.github.io/KOS/commands/flight/raw.html and .../pilot.html, read 2026-07-30).
+- **A burnt-out SRB reports `Engine:FLAMEOUT` true, and `IGNITION` stays true.**
+  `THROTTLELOCK` marks solids, so `ignition and throttlelock` selects the lit boosters.
+  Flown 2026-10-04 (`launch.ks`): staging on all-boosters-`flameout` fired at burnout,
+  watched on the console, no CSV. The `Engine` handles are cached once after liftoff
+  rather than rebuilt per tick, since a `when` condition runs every physics tick against
+  the CPU's instruction budget (ksp-kos.github.io/KOS/structures/vessels/engine.html, read
+  2026-10-04).

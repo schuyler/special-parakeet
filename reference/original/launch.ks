@@ -39,7 +39,6 @@ for e in engs {
   if e:ignition and e:throttlelock { boosters:add(e). }
 }
 
-// Unflown: whether flameout goes true on a burnt-out SRB.
 when boosters:length > 0 and boosters_spent(boosters) then {
   wait until stage:ready.
   stage.
