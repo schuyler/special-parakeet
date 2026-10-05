@@ -20,7 +20,30 @@ lock air_pressure to body:atm:altitudepressure(ship:altitude).
 lock pitch to 90.
 lock steering to heading(90 - inclination, pitch, roll).
 lock throttle to 1.
+
+// Solid boosters are the ignited engines with a fixed throttle.
+function boosters_spent {
+  parameter boosters_.
+  for e in boosters_ {
+    if not e:flameout { return false. }
+  }
+  return true.
+}
+
 stage.
+wait 0.1.
+local engs is list().
+list engines in engs.
+local boosters is list().
+for e in engs {
+  if e:ignition and e:throttlelock { boosters:add(e). }
+}
+
+// Unflown: whether flameout goes true on a burnt-out SRB.
+when boosters:length > 0 and boosters_spent(boosters) then {
+  wait until stage:ready.
+  stage.
+}
 
 set warpmode to "physics".
 //set warp to 2.
