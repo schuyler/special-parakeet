@@ -1,10 +1,12 @@
 clearscreen.
 parameter target_apoapsis is 72000.
+parameter inclination is 0.
 parameter level_off is 40000.
 parameter roll is 270.
 
 set min_pitch to 5.
 set atm_exp to 1/2.
+set atm_offset to 0.75.
 
 //parameter orbital_speed is 2150.
 print("= LAUNCH = ").
@@ -16,7 +18,7 @@ sas off.
 lock prograde_angle to 90 - vang(ship:srfprograde:vector, up:vector).
 lock air_pressure to body:atm:altitudepressure(ship:altitude).
 lock pitch to 90.
-lock steering to heading(90, pitch, roll).
+lock steering to heading(90 - inclination, pitch, roll).
 lock throttle to 1.
 stage.
 
