@@ -101,6 +101,21 @@ convert first:
 
 ## Open questions
 
+- Guidance during upset. The waypoint chase commands bank_max whenever heading error
+  is large, including while the longitudinal state is departed -- in both departures
+  on record (autopilot_39663.csv, autopilot_41769.csv) the flip-flopping max-bank
+  command is what kept recovery from happening. autopilot.ks's wings-level
+  recovery latch (|gamma| beyond 2 * gamma_clamp or |aoa| beyond aoa_clamp_) is
+  the candidate reflex, awaiting its verification flights; whether its bounds
+  belong with the envelope card is open.
+- Turns at cruise. Turn radius goes as v² and reachable bank is capped by AoA
+  margin, not bank_max, once q is low -- turn performance lives at the opposite
+  envelope corner from fuel-optimal cruise. Three pieces, in rising ambition: the
+  bank clamp derated by AoA margin (trim AoA and the envelope card's stall AoA give
+  reachable load factor, lift being near-linear in AoA); guidance that anticipates
+  tens-of-km turn radii at cruise or descends before course reversals; and the
+  w_balance saturation slide, which already turns an unaffordable turn into a
+  descending one with no special case.
 - Fleet definition: which airframes actually certify the "one conservative attitude
   tune spans a family" claim.
 - Whether the doublet auto-calibration ever earns its complexity.
