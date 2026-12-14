@@ -174,3 +174,32 @@ cycle. In the turn the speed fell 10 m/s while the throttle took 20 s to climb f
 0.25 to 0.79, and with speed served first the height paid for it. Whether the larger
 excursion belongs to the weaker balance loop, to the faster turn, or to how slowly the
 throttle answers a 60 deg bank, these two flights cannot say.
+
+## The income limiter under a railed throttle
+
+*Registers a defect in `reference/original/flight_control.ks`. Not fixed.*
+
+The income limiter caps the climb demand at what the craft can earn:
+`gcmd = min(gcmd, inc − acmd)`, with `inc = gamma + acc + headroom` and headroom the
+flight path the unused throttle would buy. Put that into the two errors while the cap
+binds and they become
+
+```
+errE = headroom
+errB = 2 · (acc − acmd) + headroom
+```
+
+The flight path has dropped out of the balance error. Pitch is then driven by the
+acceleration error alone, at twice its weight, through the one measurement in the loop
+that is differentiated and filtered.
+
+`autoland_17549015.csv` flew it: 295 m/s at 4 km, q 30, the throttle above 0.9 from
+22 s. The cap bound on 86 of 102 rows, and on the 77 of those where `gcmd` was off its
+own clamp the second identity holds to 0.02 deg. `errB` sat on its 15 deg clamp on 24
+rows, alternating sign. Pitch ran from -14 to +12 deg, moving 8 deg between rows at the
+median in a pattern that repeats every three rows; the elevator ran from -0.63 to 1.0.
+At one row a second the period is 3.2 s or an alias of it.
+
+`autopilot_17548321.csv` had the cap binding through its turn with the throttle at 0.79
+and q 20, and no such oscillation. What separates the two is not established.
+
