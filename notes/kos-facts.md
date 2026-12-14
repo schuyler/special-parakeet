@@ -111,6 +111,22 @@ re-litigate these; if one turns out to be wrong, fix it here.*
   changes nothing in flight; the edit flies only after the program is stopped and re-run.
   Check the log header for a marker the edit writes before attributing flight behaviour
   to it.
+- **`WRITEJSON(object, path)` takes the object first**; `READJSON(path)` reads it back and
+  `EXISTS(path)` tests for the file. Collections of numbers, strings and booleans
+  serialize, so a `lexicon` of scalars survives between runs
+  (ksp-kos.github.io/KOS/commands/files.html and .../serialization.html, read 2026-12-14;
+  relied on by `survey_runway.ks`, unflown).
+- **`SHIP:STATUS` is one of** `LANDED`, `SPLASHED`, `PRELAUNCH`, `FLYING`, `SUB_ORBITAL`,
+  `ORBITING`, `ESCAPING`, `DOCKED`
+  (ksp-kos.github.io/KOS/structures/vessels/vessel.html, read 2026-12-14).
+- **Open: what counts as ground under a structure.** The docs call `TERRAINHEIGHT` "the
+  terrain above sea level" and `ALT:RADAR` height "above the ground terrain", and say
+  nothing about buildings such as the KSC runway, about water, or — for
+  `Bounds:BOTTOMALTRADAR` — what the radar reading stops at. `Bounds:BOTTOMALT` is plain
+  above-sea-level altitude of the box's lowest corner, so parked it is the pavement's
+  altitude whatever the answer. `survey_runway.ks` logs all four on the runway to settle
+  it (ksp-kos.github.io/KOS/math/geocoordinates.html, .../vessels/alt.html,
+  .../vessels/bounds.html, read 2026-12-14).
 - **Trim goes through `ship:control:pilotpitchtrim`, not `ship:control:pitchtrim`.** The
   raw-control one "has no real effect and is just here for completeness" — KSP reads trim
   only off the *pilot's* control structure, never an autopilot's. The pilot ones are
