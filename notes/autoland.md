@@ -206,7 +206,12 @@ Deferred until the speed-held version has flown.
 3. **Signs.** Which way `xtk` is positive, and that the course turns toward the line: the
    sign check in `autoland.ks`, on the first engagement.
 4. **Other runways.** Only KSC is surveyed.
-5. **Capturing the slope while still off the centreline.** Nothing stops the descent
+5. **Terrain beyond 40 km.** The survey stops there, with the ground west of KSC at
+   980 m and still rising toward a much higher range it did not reach. The slope is
+   surveyed; the level leg flown before the slope is captured is not, and nothing in
+   the script checks the ground under it. A 3 deg slope is 2.2 km up at 40 km and does
+   not reach 6 km until 113 km out.
+6. **Capturing the slope while still off the centreline.** Nothing stops the descent
    beginning with `xtk` large, outside the corridor the survey covers, and `vs_ff` uses
    the whole groundspeed where only its component along the centreline closes on the
    threshold — 15% too much at a 30 deg intercept. Neither matters on a virtual runway;
