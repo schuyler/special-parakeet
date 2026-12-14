@@ -165,7 +165,7 @@ begins 44 km west of the west threshold.
 |---|---|---|
 | LEVEL | wings level; the altitude and speed targets follow the aircraft, so only the rates are nulled | the flight path has stayed within `level_within` of level for `level_for` |
 | FIX | the altitude held; the bearing of the fix; approach speed | within a turn radius of the fix, or abeam it close by and below the slope |
-| INTERCEPT | constant altitude; centreline capture; approach speed | `gsdev` rises through zero: to SLOPE inside the corridor, otherwise to MISS |
+| INTERCEPT | constant altitude; centreline capture; approach speed | to SLOPE once the slope has come down to the aircraft inside the corridor; to MISS on passing the threshold without it |
 | MISS | constant altitude; centreline | the pilot takes the aircraft |
 | SLOPE | `vs_cmd` on the slope; centreline; approach speed | height above the runway falls through the gate height, the threshold is passed, or the corridor is left |
 | FLARE | `sink_cmd = h / τ + v_td`; throttle closed; pitch flies flight path alone | `ship:status` reads `LANDED` |
@@ -201,16 +201,24 @@ that speed if none was given.
 
 **The approach is planned once level, and nothing about the aircraft's state is
 refused.** The script has the elevator and the throttle, so an altitude or speed the
-approach cannot be flown from is changed, not handed back. For a virtual runway the
-altitude held is the one levelled off at, raised if need be to the lowest a virtual
-runway clears the ground from. For a real runway it is the altitude at which the slope
-is met between `capture_min` and `capture_max` of the threshold, so an aircraft too high
-descends and one too low climbs on the way to the fix. The speed held is the one wanted
-or the fastest the room allows, whichever is less.
+approach cannot be flown from is changed, not handed back. For a real runway, the
+default, the altitude held is `approach_alt`, a figure that belongs to the runway and
+the direction as the coordinates do: an aircraft above it descends on the way to the
+fix and one below it climbs. For a virtual runway it is the altitude levelled off at,
+raised if need be to the lowest such a runway clears the ground from. The speed held
+is the one wanted or the fastest the room allows, whichever is less: 101 m/s for the
+10.3 km between the fix and where the slope meets 1100 m.
 
-**The slope is met from below, in level flight.** Capture is then a transition out of
-altitude hold, and the reference comes down to the aircraft instead of the aircraft
-chasing it.
+**Terrain on the way to the fix is the pilot's.** The script is started where nothing
+stands between the aircraft and the fix at the altitudes it will pass through on the
+way down to `approach_alt`. Inside the fix, the ground is the survey's.
+
+**The slope is met from below, in level flight, when the approach goes as planned.**
+Capture is then a transition out of altitude hold, and the reference comes down to the
+aircraft instead of the aircraft chasing it. An aircraft still above the slope when it
+is inside the corridor — it reached the fix high, or lined up late — takes the slope up
+from above only while a descent at twice the slope's angle would regain it before the
+gate. Otherwise it stays level, and the approach is missed on passing the threshold.
 
 **Deceleration happens on the way to the fix.** Slowing to approach speed is an energy
 transient and a trim change. In level flight TECS meets it alone; on the slope it would
@@ -258,7 +266,8 @@ the flare is not built.
 | `fix_dist` | how far out the fix stands | Far enough for the room above at the speeds flown; eastbound into KSC, short of the range at 44 km by the radius of the turn-about. |
 | `virtual_capture` | where the slope meets the held altitude, for a virtual runway | Sets the length of the descent to be witnessed. |
 | `virtual_floor` | lowest a virtual runway is placed | Above the highest ground the survey shows inside 40 km. |
-| `capture_min`, `capture_max` | nearest and furthest the slope may be met, real runway | Enough slope to be established on before the gate; half the centreline inside the fix left to line up in. |
+| `approach_alt` | altitude held to the slope, real runway | The highest ground the survey shows under the centreline between the fix and the slope, cleared by several times the altitude error seen in a deceleration. |
+| `capture_min`, `capture_max` | nearest and furthest the slope may be met | Enough slope to be established on before the gate; a third of the centreline inside the fix left to line up in. |
 | `level_within`, `level_for` | what counts as having levelled off | Level for one of the altitude loop's time constants, so the loop has had that long to act. |
 | `gear_dist` | where the gear is lowered | The pilot's figure; earlier is drag for nothing. |
 | gate height | where stability is judged | High enough that a go-around's sink reversal completes above the ground. |
@@ -293,8 +302,8 @@ Deferred until the speed-held version has flown.
 6. **Above about 250 m/s near sea level the pitch loop oscillates on the light craft**
    (`autopilot-envelope-design.md`): dynamic pressure, not anything this script asks
    for. `autoland_17548399.csv` was given up after 10 s of it, in the level-off.
-7. **An aircraft still above the altitude held when it reaches the fix** may find the
-   slope already overhead, and meet it from above or miss.
+7. **Meeting the slope from above** is unflown, and the twice-the-slope descent it is
+   allowed assumes the craft can hold speed that steeply at idle, which is not known.
 8. **The turn-about at the fix** is unflown, and the room it is given is an estimate.
    An aircraft still slowing when it reaches the fix turns wider than planned. Nothing
    keeps the speed held above the craft's stall speed but the control law's angle of
@@ -386,8 +395,10 @@ off the bounds box, `hwheel`, arrives with the flare.
    flight: peak `|xtk|` after capture and its time to settle; peak `|gsdev|` after slope
    capture and its time to settle; `thr` against its closed rail on the slope, which
    shows whether `γ` is inside the idle glide; `xtk`, `gsdev` and `sperr` at the gate.
-2. **Real approach, forced go-around.** Witnesses `hrwy` against the real pavement, the
-   gate's verdict, and the height lost in the go-around.
+2. **Real approach, forced go-around.** `run autoland.` now flies this. It witnesses the
+   descent to `approach_alt` on the way to the fix, `hrwy` against the real pavement at
+   the gate, the height lost in the go-around (11 m on the virtual runway), and the
+   pitch loop at the low-altitude dynamic pressures the first flights oscillated at.
 3. **Flare.** Sink, `tas · sin(gamma)`, against `hwheel / τ + v_td` through the flare,
    and on the row before `LANDED`.
 4. **Rollout.** `xtk` from touchdown to stop.

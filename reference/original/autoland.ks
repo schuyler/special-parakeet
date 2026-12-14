@@ -3,8 +3,9 @@
 // centreline, line up, meet the approach slope from below in level flight,
 // descend along it to the gate height, and go around.
 //
-//   run autoland.          hold the speed the aircraft levels off at
-//   run autoland(150).     hold 150 m/s
+//   run autoland.          to the runway, at the speed levelled off at
+//   run autoland(100).     to the runway, at 100 m/s
+//   run autoland(-1, -1).  the same approach to a line in clear air
 // Either is brought down to the fastest speed the approach has room for,
 // and the altitude it levels off at is raised or lowered to one the
 // approach can be flown from. Nothing about the aircraft's state is
@@ -23,9 +24,9 @@
 // It does not land. Below the gate height it climbs back to the altitude it
 // was holding and holds the centreline there until the pilot takes the
 // aircraft. It only descends inside the corridor either side of the
-// centreline that has been surveyed: if the slope arrives while the
-// aircraft is still outside it, the approach is missed and the altitude is
-// held. Design and what is still unknown: notes/autoland.md.
+// centreline that has been surveyed, and only where the slope can still
+// be regained before the gate; an aircraft that passes the threshold
+// without having taken up the slope has missed and holds its altitude. Design and what is still unknown: notes/autoland.md.
 //
 // Nothing here checks the ground under the path to the fix or the slope.
 //
@@ -36,16 +37,15 @@
 @lazyglobal off.
 
 // Speed to hold once level, m/s. -1, or anything not above zero, holds the
-// speed the aircraft levels off at. Whichever it is, the speed held is no more than the fastest the
-// approach has room for.
+// speed the aircraft levels off at. Whichever it is, the speed held is no
+// more than the fastest the approach has room for.
 parameter approach_spd is -1.
-// Altitude of the runway at the threshold, metres above sea level. -1 is
-// not a runway: it places a line in clear air so that the slope meets the
-// altitude held virtual_capture metres short of the threshold. That is the
-// altitude the aircraft levels off at, unless it is under the lowest a
-// virtual runway may be flown from. The KSC pavement itself is at 69.1 m at its west
-// end (survey_runway_17549952.csv).
-parameter h_thr is -1.
+// Altitude of the runway at the threshold, metres above sea level. The
+// default is the KSC pavement at its west end (survey_runway_17549952.csv).
+// -1 is not a runway: it places a line in clear air so that the slope
+// meets the altitude the aircraft levels off at virtual_capture metres
+// short of the threshold, and the approach is flown with nothing under it.
+parameter h_thr is 69.1.
 // The threshold is the end of the runway the approach arrives over; the far
 // point is anywhere further along the centreline, normally the other end.
 // Defaults are the KSC runway's west and east ends, landing eastbound, as
@@ -60,7 +60,7 @@ runoncepath("aero").            // heading_error(), ground_distance(),
 runoncepath("flight_control").  // control_engage()
 
 // --- tunables ---------------------------------------------------------------
-// All but capture_min, capture_max and gear_dist have flown once, at
+// All but approach_alt, capture_min, capture_max and gear_dist have flown once, at
 // 151 m/s and 6.7 km on a virtual runway (autoland_17548781.csv); what that
 // flight showed of each is in notes/autoland.md. One flight at one
 // condition.
@@ -111,14 +111,21 @@ local virtual_capture is 10000.
 // ground stays under 1362 m (survey_runway_17548327.csv). An aircraft that
 // levels off too low for that climbs to where it is not.
 local virtual_floor is 1500.
-// capture_min, capture_max: for a real runway, the nearest and furthest
-// from the threshold the slope may be met, metres. They bound the altitude
-// held: an aircraft that levels off outside them climbs or descends to the
-// nearer bound. capture_min leaves 5 km of slope, 260 m of height, to be
-// established on before the gate; capture_max leaves half the centreline
-// between the fix and the threshold to line up in.
+// approach_alt: for a real runway, the altitude held from the fix until the
+// slope arrives, metres above sea level. It belongs to the runway and the
+// direction, like the coordinates: under the eastbound centreline into KSC
+// the ground between the fix and the slope reaches 770 m
+// (survey_runway_17549952.csv), and 1100 clears that by three times the
+// 110 m the altitude wandered while slowing in autoland_17548781.csv. The
+// slope meets it 19.7 km out. Unflown.
+local approach_alt is 1100.
+// capture_min, capture_max: the nearest and furthest from the threshold the
+// slope may be met, metres, whatever approach_alt and the runway's altitude
+// work out to. capture_min leaves 5 km of slope, 260 m of height, to be
+// established on before the gate; capture_max leaves a third of the
+// centreline inside the fix to line up in. Unflown.
 local capture_min is 5000.
-local capture_max is fix_dist / 2.
+local capture_max is fix_dist * 2 / 3.
 // gear_dist: how far from the threshold the gear is lowered, metres over
 // the ground. The pilot's figure: down any earlier it is only drag. On a
 // 3 deg slope 1 km out is 52 m up, so with the gate at 60 m the descent
@@ -231,8 +238,10 @@ function show_status {
 function fly_approach {
   // The approach as it will be flown from an altitude levelled off at and a
   // speed wanted:
-  //   alt           the altitude to hold: alt_ if the approach can be flown
-  //                 from it, otherwise the nearest altitude it can
+  //   alt           the altitude to hold: for a real runway approach_alt,
+  //                 kept inside what capture_min and capture_max allow; for
+  //                 a virtual one alt_, or the lowest such a runway may be
+  //                 flown from
   //   rwy_alt       the runway's altitude; for a virtual runway, placed so
   //                 the slope meets alt virtual_capture short of it
   //   capture_dist  how far short of the threshold the slope comes down to
@@ -258,7 +267,7 @@ function fly_approach {
       set hold_ to max(alt_, virtual_floor + virtual_capture * tan_slope).
       set rwy_alt_ to hold_ - virtual_capture * tan_slope.
     } else {
-      set capture_ to max(capture_min, min(capture_max, (alt_ - h_thr) / tan_slope)).
+      set capture_ to max(capture_min, min(capture_max, (approach_alt - h_thr) / tan_slope)).
       set hold_ to h_thr + capture_ * tan_slope.
     }
     local room_ is fix_dist - capture_.
@@ -308,9 +317,8 @@ function fly_approach {
   // while holding alt_hold and capturing the centreline, SLP while
   // descending the slope, GA once the descent has ended -- below the gate
   // height, past the threshold or outside the corridor -- and the aircraft
-  // is climbing back to alt_hold. MISS is the slope having arrived while
-  // the aircraft was still outside the corridor: alt_hold is held and no
-  // descent is made.
+  // is climbing back to alt_hold. MISS is the threshold having been passed
+  // without the slope ever being taken up: alt_hold is held.
   // fixd is the distance over the ground to the fix, 0 before the aircraft
   // is level and once the fix is reached.
   // d, xtk are runway_fix()'s. course is the compass heading being asked
@@ -351,6 +359,7 @@ function fly_approach {
       + "  fix " + round(fix_geo:lat, 5) + " " + round(fix_geo:lng, 5)
       + "  virtual_capture " + virtual_capture + " m"
       + "  virtual_floor " + virtual_floor + " m"
+      + "  approach_alt " + approach_alt + " m"
       + "  capture_min " + capture_min + " m"
       + "  capture_max " + capture_max + " m"
       + "  gear_dist " + gear_dist + " m"
@@ -475,14 +484,21 @@ function fly_approach {
     // VERTICAL: which altitude to hold, and how fast that altitude is itself
     // moving. The slope is taken up only inside the surveyed corridor, and
     // left on going outside it.
-    if phase = "INT" and gsdev >= 0 {
-      if abs(pos["xtk"]) < corridor {
-        set phase to "SLP".
-        show_status("slope captured -- descending.").
-      } else {
-        set phase to "MISS".
-        show_status("outside corridor at slope -- approach missed.").
-      }
+    // The slope is taken up once it has come down to the aircraft, inside the
+    // corridor. If the aircraft is above it -- not yet down to alt_hold, or
+    // not yet inside the corridor, when it arrived -- it is taken up only
+    // while a descent at twice the slope's angle would still regain it
+    // before the gate; otherwise the aircraft stays level, and the approach
+    // is missed on passing the threshold.
+    if phase = "INT" and gsdev >= 0 and abs(pos["xtk"]) < corridor
+       and gsdev <= (pos["d"] - gate_height / tan_slope)
+                    * (tan(2 * slope) - tan_slope) {
+      set phase to "SLP".
+      show_status("slope captured -- descending.").
+    }
+    if phase = "INT" and pos["d"] <= 0 {
+      set phase to "MISS".
+      show_status("threshold passed off the slope -- approach missed.").
     }
     if phase = "SLP" and (ship:altitude - rwy_alt < gate_height or pos["d"] <= 0
                           or abs(pos["xtk"]) >= corridor) {
