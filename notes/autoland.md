@@ -37,6 +37,11 @@ slope dev gsdev --> gamma_cmd                >  autopilot.ks's control law, unch
 approach speed  --> acmd                    /
 ```
 
+The control law is to be lifted out of `autopilot.ks` into a library both scripts load,
+so an envelope fix is made once. The lift follows `autopilot.ks`'s own verification
+flights and gets a flight of its own: it moves code that has flights behind it, and its
+signature is that nothing moved.
+
 Steering at the bearing to a waypoint arrives over the point on whatever heading the
 approach happened to have. A runway needs the aircraft *on a line*, travelling along it,
 in two planes at once; that is the whole of what is new.
@@ -160,10 +165,7 @@ Deferred until the speed-held version has flown.
    switch, read from a CSV.
 5. **The idle glide angle in landing configuration**, per craft: `gamma` at closed
    throttle, gear down, approach speed held by pitch. One descent measures it.
-6. **How the control law is shared.** `autoland.ks` needs `autopilot.ks`'s whole control
-   loop under a different guidance layer. Copying it gives two scripts to keep in step;
-   lifting it into a library changes a script with flights behind it. Not decided.
-7. **Signs.** Which way `xtk` is positive, and that `course_cmd` turns toward the line:
+6. **Signs.** Which way `xtk` is positive, and that `course_cmd` turns toward the line:
    a sign check on the first engagement, like those in `autopilot.ks`.
 
 ## Flights
