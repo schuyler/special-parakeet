@@ -225,8 +225,11 @@ Deferred until the speed-held version has flown.
    `autopilot_44341.csv` agrees at one condition: heading error fell from 8.8 to 4.8 deg
    in 12.2 s at 285 m/s, a time constant of 20 s against the 19 s predicted. That flight
    was riding its angle-of-attack clamp with the altitude cycling a kilometre either
-   way, so it says nothing about overshoot. At 100 m/s the prediction is 7 s, a third of
-   `tau_xtk`; no log yet shows it.
+   way, so it says nothing about overshoot. `autopilot_17548273.csv`, the first flight on
+   `flight_control.ks`, is a second condition and a clean one: 24.4 to 9.1 deg in 12.9 s
+   at 190 m/s, 13.1 s against 12.9 predicted, and the error stopped at -0.1 deg without
+   overshooting. At 100 m/s the prediction is 7 s, a third of `tau_xtk`; no log yet shows
+   it.
 2. **The idle glide angle in landing configuration**, per craft: `gamma` at closed
    throttle, gear down, approach speed held by pitch. One descent measures it. A
    craft whose idle glide is shallower than the slope cannot hold speed on it on throttle
