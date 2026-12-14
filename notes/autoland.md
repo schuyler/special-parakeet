@@ -235,8 +235,8 @@ Deferred until the speed-held version has flown.
    throttle, gear down, approach speed held by pitch. One descent measures it. A
    craft whose idle glide is shallower than the slope cannot hold speed on it on throttle
    alone.
-3. **Signs.** Which way `xtk` is positive, and that the course turns toward the line: the
-   sign check in `autoland.ks`, on the first engagement.
+3. **Signs** are witnessed for a centreline to the aircraft's left (the first flight,
+   below); the mirror case is not.
 4. **Other runways.** Only KSC is surveyed.
 5. **The fed-forward descent rate takes the nose for the track.** It uses the nose's
    angle off the centreline to find the speed along it; with sideslip the two differ.
@@ -244,6 +244,38 @@ Deferred until the speed-held version has flown.
    `config:ipu` 200 (`autopilot_17548321.csv`), so some 900 instructions; this script's pass does more arithmetic. Its `dt` column
    on first run says whether the loop still samples fast enough for gains witnessed at
    that step.
+
+## The first flight
+
+`autoland_17549015.csv`, on a virtual runway at 3000 m. It was engaged 32 km out and
+1.5 km right of the centreline, heading 179 against a runway heading of 090, in a 9 deg
+dive at 295 m/s. All four entry conditions passed.
+
+What it witnessed:
+
+- **Signs.** South of an eastbound centreline read as positive `xtk`; the course was
+  060, the runway heading turned 30 deg toward the line; the aircraft turned left onto
+  it and `hdgerr` shrank throughout.
+- **The turn.** 1.14 deg/s at 30 deg of bank, against 1.12 from `g tan(bank) / speed`. At
+  295 m/s that is a radius of 15 km, so `xtk` grew to 15.8 km before it began to close.
+- **The interlock.** The slope arrived at 73 s with `xtk` at 15.7 km; the phase went to
+  `MISS` and no descent was made.
+- **Pass time.** `dt` 0.098 s against `autopilot.ks`'s 0.09.
+
+What it showed wrong with the entry conditions, none of which the script tests:
+
+- Within 90 deg of the runway heading admits an aircraft flying almost square to it.
+- The speed held is the speed at engagement, here a dive speed the craft could not hold
+  level: the throttle sat above 0.9 from 22 s and the altitude went 690 m under the
+  altitude being held.
+- `tau_xtk` and `bank_limit` are argued for approach speeds. At 295 m/s the heading
+  loop's time constant equals `tau_xtk` and the turn radius is larger than the corridor
+  by a factor of seven.
+- The altitude held is the altitude at engagement, taken mid-dive.
+
+The pitch oscillated through the whole flight, 8 deg from one row to the next at the
+median. That belongs to the control law under a railed throttle and is registered in
+`autopilot-envelope-design.md`.
 
 ## Flights
 
