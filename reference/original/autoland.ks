@@ -105,8 +105,11 @@ local virtual_capture is 10000.
 local virtual_floor is 1500.
 // level_within: how far from level the flight path may be at engagement,
 // deg. The altitude and speed at engagement are the ones held, so they have
-// to be an altitude and speed the aircraft was holding.
-local level_within is 2.
+// to be an altitude and speed the aircraft was holding. At 5 deg and
+// 170 m/s the vertical speed is 15 m/s, which puts the altitude captured
+// 75 m from where the aircraft will be 5 s on: inside what the control law
+// already swings in a hard turn. autoland_17549015.csv engaged at 9.
+local level_within is 5.
 
 // --- runway geometry ----------------------------------------------------------
 // Positions are unit vectors from the body's centre, built from latitude and
