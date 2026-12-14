@@ -153,8 +153,8 @@ mountains from 44 km. An aircraft arriving from the west crosses the range above
 descends on the near side to the altitude it will hold, which is the pilot's to fly; the
 script takes over from there. The script's defaults land eastbound.
 
-**The level leg is not checked against terrain.** The script holds the altitude it was
-engaged at until the slope arrives, and again after a go-around or a missed approach,
+**The level leg is not checked against terrain.** The script holds one altitude
+until the slope arrives, and again after a go-around or a missed approach,
 tracking the centreline until the pilot takes the aircraft. Inside 40 km eastbound the
 ground in the 5 km corridor stays under 1.4 km. Engaged west of the range, or left to
 fly on westbound after a go-around, an aircraft below 5 km is pointed at it: the range
@@ -165,7 +165,7 @@ begins 44 km west of the west threshold.
 | Phase | Guidance supplies | Leaves when |
 |---|---|---|
 | LEVEL | wings level; the altitude and speed targets follow the aircraft, so only the rates are nulled | the flight path has stayed within `level_within` of level for `level_for` |
-| FIX | constant altitude; the bearing of the fix; approach speed; gear down | within a turn radius of the fix, or abeam it close by |
+| FIX | constant altitude; the bearing of the fix; approach speed; gear down | within a turn radius of the fix, or abeam it close by and below the slope |
 | INTERCEPT | constant altitude; centreline capture; approach speed | `gsdev` rises through zero: to SLOPE inside the corridor, otherwise to MISS |
 | MISS | constant altitude; centreline | the pilot takes the aircraft |
 | SLOPE | `vs_cmd` on the slope; centreline; approach speed | height above the runway falls through the gate height, the threshold is passed, or the corridor is left |
@@ -188,7 +188,7 @@ more than that: an aircraft levelling off faster is slowed on the way to the fix
 **A virtual runway is placed from the aircraft, not the aircraft from the runway.** With
 no runway altitude given, the script puts the threshold where the slope meets the
 altitude being flown `virtual_capture` short of it. The whole approach is then flown at
-the engagement altitude until the slope, with no climb to reach it: a climb rails the
+that altitude until the slope, with no climb to reach it: a climb rails the
 throttle, and the control law misbehaves there (`autopilot-envelope-design.md`).
 
 **Levelling off comes first, because what is held is what the aircraft levels off at.**
@@ -200,12 +200,14 @@ chase, only the climb rate and the acceleration to null. When the flight path ha
 level for one of the altitude loop's time constants, that altitude is the one held, and
 that speed if none was given.
 
-**The approach is planned once level, and given up if it cannot be flown from there:**
-too low for a virtual runway to clear the ground inside 40 km; under the gate height; or
-so high that the slope arrives beyond the fix. Speed is never a reason: the script has
-the throttle. What can already be told before engaging, on the present altitude, is
-refused then, with nothing taken. Otherwise the controls are released with the reason on
-the status line.
+**The approach is planned once level, and nothing about the aircraft's state is
+refused.** The script has the elevator and the throttle, so an altitude or speed the
+approach cannot be flown from is changed, not handed back. For a virtual runway the
+altitude held is the one levelled off at, raised if need be to the lowest a virtual
+runway clears the ground from. For a real runway it is the altitude at which the slope
+is met between `capture_min` and `capture_max` of the threshold, so an aircraft too high
+descends and one too low climbs on the way to the fix. The speed held is the one wanted
+or the fastest the room allows, whichever is less.
 
 **The slope is met from below, in level flight.** Capture is then a transition out of
 altitude hold, and the reference comes down to the aircraft instead of the aircraft
@@ -220,8 +222,7 @@ abort. At the gate height the approach is either stable — `xtk` inside the pav
 half-width, `gsdev`, speed error and angle of attack inside bounds — or the script goes
 around. It does not try to rescue an approach below the gate. Until the flare is built
 there is nothing to pass the gate to, so the script goes around at the gate whatever the
-approach looks like. The entry conditions are refusal too: the script declines to engage
-and says why. Go-around needs no special control: a higher altitude target is an energy
+approach looks like. Nothing is refused at entry. Go-around needs no special control: a higher altitude target is an energy
 error, and TECS opens the throttle for it.
 
 **Flare leaves TECS.** Commanding sink in proportion to height makes height decay
@@ -235,7 +236,7 @@ captured after the gear is down (`kos-facts.md`: the box goes stale on a shape c
 
 ## Tunables, and what argues each
 
-Values are in `autoland.ks`, each marked unflown. Flare `τ` and `v_td` have no value;
+Values are in `autoland.ks`, each marked unflown or citing the log that flew it. Flare `τ` and `v_td` have no value;
 the flare is not built.
 
 | Tunable | What it is | The argument that sets it |
@@ -250,6 +251,7 @@ the flare is not built.
 | `fix_dist` | how far out the fix stands | Far enough for the room above at the speeds flown; eastbound into KSC, short of the range at 44 km by the radius of the turn-about. |
 | `virtual_capture` | where the slope meets the held altitude, for a virtual runway | Sets the length of the descent to be witnessed. |
 | `virtual_floor` | lowest a virtual runway is placed | Above the highest ground the survey shows inside 40 km. |
+| `capture_min`, `capture_max` | nearest and furthest the slope may be met, real runway | Enough slope to be established on before the gate; half the centreline inside the fix left to line up in. |
 | `level_within`, `level_for` | what counts as having levelled off | Level for one of the altitude loop's time constants, so the loop has had that long to act. |
 | gate height | where stability is judged | High enough that a go-around's sink reversal completes above the ground. |
 | approach speed | held on the slope | An envelope-card entry: a margin over the craft's stall speed at landing weight. Supplied per craft, not tuned. |
@@ -280,15 +282,20 @@ Deferred until the speed-held version has flown.
 4. **Other runways.** Only KSC is surveyed.
 5. **The path to the fix is not checked against terrain**, nor the level-off before it
    or the turn-about at it.
-6. **The turn-about at the fix** is unflown, and the room it is given is an estimate.
+6. **A climb to the altitude held can rail the throttle**, which is where the control
+   law's limiter defect lives (`autopilot-envelope-design.md`). An aircraft that levels
+   off low enough to need the climb is exposed to it.
+7. **An aircraft still above the altitude held when it reaches the fix** may find the
+   slope already overhead, and meet it from above or miss.
+8. **The turn-about at the fix** is unflown, and the room it is given is an estimate.
    An aircraft still slowing when it reaches the fix turns wider than planned. Nothing
    keeps the speed held above the craft's stall speed but the control law's angle of
    attack clamp; the fastest speed that fits is not known to be one the craft can fly.
    So is the level-off: if the pitch does not settle, the flight path never stays level
    and the script waits in `LVL`.
-7. **The fed-forward descent rate takes the nose for the track.** It uses the nose's
+9. **The fed-forward descent rate takes the nose for the track.** It uses the nose's
    angle off the centreline to find the speed along it; with sideslip the two differ.
-8. **Control tick period.** One pass of `autopilot.ks`'s loop takes about 0.09 s at
+10. **Control tick period.** One pass of `autopilot.ks`'s loop takes about 0.09 s at
    `config:ipu` 200 (`autopilot_17548321.csv`), so some 900 instructions; this script's pass does more arithmetic. Its `dt` column
    on first run says whether the loop still samples fast enough for gains witnessed at
    that step.
@@ -321,7 +328,8 @@ What it showed wrong with the entry conditions as they then stood:
   by a factor of seven.
 - The altitude held is the altitude at engagement, taken mid-dive.
 
-The level-off, the fix and the speed limit above answer these. They are unflown.
+The level-off, the fix, and the script choosing its own altitude and speed answer these.
+They are unflown.
 
 The pitch oscillated through the whole flight, 8 deg from one row to the next at the
 median. That belongs to the control law under a railed throttle and is registered in
