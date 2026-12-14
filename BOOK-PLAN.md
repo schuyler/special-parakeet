@@ -306,7 +306,7 @@ speculation, not planning.
 
 ## Status
 
-*Last updated: 2026-07-26*
+*Last updated: 2026-12-14*
 
 ### Where the code stands
 
@@ -335,6 +335,19 @@ speculation, not planning.
   holds attitude in a deadband rather than continuously. `notes/docking-approach.md`
   registers the budgeted design and names the three signatures `dock_log.csv` has to
   show. `dock.ks` is the orientation-only ancestor of both. **dock3 unflown.**
+- **Aircraft** — `reference/original/flight_control.ks` is the control law (heading
+  cascade, TECS, attitude loops), lifted out of `autopilot.ks` so that `autopilot.ks`
+  (waypoints) and `autoland.ks` (an approach) are guidance over one copy. It runs one
+  pass per physics tick. `autoland.ks` levels off from any stable flight, flies to a fix
+  on the KSC runway's extended centreline, lines up, descends a 3 deg slope and goes
+  around at 60 m; it does not land. One whole approach has flown, to a line in clear air
+  (`autoland_17548781.csv`). **The approach to the real runway, now the default, is
+  unflown, and the last change to it — the fix placed by speed — is unreviewed.**
+  Registers: `notes/autoland.md` (design, the KSC survey, each flight, open items) and
+  `notes/autopilot-envelope-design.md` (the balance gain, the income limiter, the pitch
+  loop at high dynamic pressure). Next: the log from the flight that did not oscillate
+  at high dynamic pressure, to close that question; then the real approach; then the
+  standing 13 m cross-track offset, which blocks a landing.
 - **Book** — `wiki/Home.md` (front page + full TOC) and
   `wiki/Chapter-01-The-Flight-Computer.md` drafted.
 
