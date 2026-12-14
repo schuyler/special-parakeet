@@ -18,7 +18,7 @@
 //   approach speed  --> target_spd              /
 //
 // It does not land. Below the gate height it climbs back to the altitude it
-// engaged at and holds the centreline there until the pilot takes the
+// levelled off at and holds the centreline there until the pilot takes the
 // aircraft. It only descends inside the corridor either side of the
 // centreline that has been surveyed: if the slope arrives while the
 // aircraft is still outside it, the approach is missed and the altitude is
@@ -33,8 +33,8 @@
 
 @lazyglobal off.
 
-// Speed to hold once level, m/s. -1 holds the speed the aircraft levels off
-// at. Whichever it is, the speed held is no more than the fastest the
+// Speed to hold once level, m/s. -1, or anything not above zero, holds the
+// speed the aircraft levels off at. Whichever it is, the speed held is no more than the fastest the
 // approach has room for.
 parameter approach_spd is -1.
 // Altitude of the runway at the threshold, metres above sea level. -1 is
@@ -392,11 +392,12 @@ function fly_approach {
       if now - level_since >= level_for {
         set alt_hold to ship:altitude.
         local wanted is approach_spd.
-        if approach_spd < 0 { set wanted to ship:velocity:surface:mag. }
+        if approach_spd <= 0 { set wanted to ship:velocity:surface:mag. }
         set plan to plan_for:call(alt_hold, wanted).
         set target_spd to plan["spd"].
         if plan["refusal"] <> "" {
           set refused to plan["refusal"].
+          log "# refused  " + refused to flightlog.
           set done to true.
         } else {
           set rwy_alt to plan["rwy_alt"].
@@ -529,7 +530,8 @@ function fly_approach {
   if refused = "" {
     show_status("released -- controls handed back.").
   } else {
-    show_status("released: " + refused).
+    show_status("released -- approach not flown; reason below.").
+    print "autoland: " + refused at (1, readout_top + 1).
   }
 }
 
