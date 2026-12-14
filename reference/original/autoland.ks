@@ -30,16 +30,16 @@
 
 // The threshold is the end of the runway the approach arrives over; the far
 // point is anywhere further along the centreline, normally the other end.
-// Defaults are the KSC runway's east and west ends, landing westbound from
-// over the sea, as marked on the pavement in survey_runway_17549952.csv.
-parameter thr_lat is -0.049669.
-parameter thr_lng is -74.488871.
-parameter far_lat is -0.048561.
-parameter far_lng is -74.727906.
+// Defaults are the KSC runway's west and east ends, landing eastbound, as
+// marked on the pavement in survey_runway_17549952.csv.
+parameter thr_lat is -0.048561.
+parameter thr_lng is -74.727906.
+parameter far_lat is -0.049669.
+parameter far_lng is -74.488871.
 // Altitude of the runway at the threshold, metres above sea level. The
 // default is not a runway: it is a line in clear air above one, so the
 // whole approach can be flown with nothing under it. The KSC pavement
-// itself is at 68.8 m at that end (same survey).
+// itself is at 69.1 m at that end (same survey).
 parameter h_thr is 3000.
 // Speed to hold from engagement on, m/s. -1 holds the speed being flown at
 // engagement.
@@ -50,11 +50,10 @@ runoncepath("flight_control").  // control_engage()
 
 // --- tunables ---------------------------------------------------------------
 // Every value below is unflown.
-// slope: the approach slope, degrees below the horizontal. Nothing under
-// the westbound approach to KSC stands above the threshold
-// (survey_runway_17548327.csv), so terrain does not bound it there; 3 is
-// the conventional figure. What else bounds the slope is in
-// notes/autoland.md.
+// slope: the approach slope, degrees below the horizontal. Inside 40 km and
+// within the corridor, the steepest ground under the eastbound approach to
+// KSC stands 2.25 deg above the threshold (survey_runway_17549952.csv).
+// What else bounds the slope is in notes/autoland.md.
 local slope is 3.
 // tau_xtk: seconds in which the cross-track law closes an offset from the
 // centreline, were the heading loop to answer instantly. The lookahead
@@ -63,7 +62,10 @@ local slope is 3.
 // is speed / (1.5 g): a bank of 1.5 deg per degree of heading error turns
 // the aircraft at g tan(bank) / speed. autopilot_44341.csv shows 20 s at
 // 285 m/s against the 19 s that gives. At 100 m/s it is 7 s, a third of
-// tau_xtk; above about 150 m/s tau_xtk is no longer several times it.
+// tau_xtk; above about 150 m/s tau_xtk is no longer several times it. That
+// holds while the bank command is under bank_limit, which at 1.5 deg per
+// degree is a heading error under 20 deg; beyond it the turn is at a fixed
+// rate.
 local tau_xtk is 20.
 // intercept: the largest angle to the centreline the course may take, deg.
 local intercept is 30.
@@ -75,8 +77,8 @@ local bank_limit is 30.
 local gate_height is 60.
 // corridor: how far either side of the centreline the ground has been
 // surveyed, metres; the descent is flown only inside it. 2000 is the flank
-// of survey_runway_17549952.csv, the survey the slope's terrain clearance
-// was read from.
+// of survey_runway_17549952.csv, the survey the slope comment above reads
+// its terrain angle from.
 local corridor is 2000.
 
 // --- runway geometry ----------------------------------------------------------

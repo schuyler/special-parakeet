@@ -47,7 +47,8 @@ runoncepath("afbw").   // afbw_release(), afbw_restore(), afbw_throttle_release_
 // the delegates go on reading and writing after it has returned.
 function control_engage {
   // --- loops --------------------------------------------------------------
-  // hdg_pid is unflown, chosen with no flight behind it. pitch_pid and
+  // hdg_pid's gain is chosen with no flight behind the choice; one log shows
+  // the time constant it gives (notes/autoland.md). pitch_pid and
   // roll_pid carry level_flight.ks's flown gains, ported together with the
   // aoa_at_engage datum they were validated against (see pitch_pid:setpoint
   // below); this cascade has since witnessed them across q 14-85

@@ -125,38 +125,42 @@ From `survey_runway_17549952.csv`, marks taken with a rover parked on the paveme
 all three marks and `TERRAINHEIGHT` came within 0.1 m of the pavement's altitude. The
 flare can take wheel height from `BOTTOMALTRADAR` as it is.
 
-**Terrain.** The survey's `ang` is how far above the horizontal the highest ground in the
-corridor stands, seen from the nearer threshold.
+**Terrain.** The survey's `ang` is how far above the horizontal the highest ground in its
+corridor stands, seen from the nearer threshold. The 200 km survey's corridor is 5 km
+either side, so its `ang` near the runway is set by hills well off the approach, up to
+9.4 deg from one 5 km south; the 40 km survey's 2 km corridor is the one the slope is
+judged against.
 
 - *Westbound, over the east end.* Open sea from under 2 km out, to 200 km. Nothing stands
   above the threshold.
 - *Eastbound, over the west end, inside 40 km.* The largest `ang` is 2.25 deg, a 246 m
-  hill 4.5 km out and 2 km north of the centreline. A 3 deg slope clears it by 59 m, and
-  everything else inside 40 km by more.
+  hill 4.5 km out and 2 km north of the centreline. A 3 deg slope clears it by 59 m and
+  every other hill inside 40 km by more.
 - *Eastbound, beyond 40 km.* A range stands across the centreline from 44 to 64 km out.
-  Under the centreline itself it is above 2.4 km from 46 to 56 km and peaks at 4908 m,
-  54 km out; 5 km to either side it is still 3.2 to 4.6 km. Its `ang` reaches 5.4 deg.
+  Under the centreline it is above 2.4 km from 46 to 56 km, with summits of 4879 m at
+  51 km and 4908 m at 54 km; 5 km to either side it is 2.2 to 4.6 km over that stretch.
   West of it the ground falls to the sea by 150 km.
 
-**So the two directions are not alike.** A 3 deg slope eastbound is inside the range
-from 44 km out: it is 2.9 km up at 54 km, two kilometres under the peak. A straight-in
-eastbound approach has to cross the range above 5 km and be down to the slope's 2.2 km
-by 40 km, which is 11 deg, or fly a slope steeper than 5.4 deg all the way. Westbound
-has no terrain at all. The script's defaults land westbound.
+**Both directions are flown; they differ in where the slope can be met.** Westbound there
+is no terrain, and the slope can be captured at any distance. Eastbound the slope is
+captured inside the range: a 3 deg slope is 2.2 km up at 40 km out and is in the
+mountains from 44 km. An aircraft arriving from the west crosses the range above it and
+descends on the near side to the altitude it will hold, which is the pilot's to fly; the
+script takes over from there. The script's defaults land eastbound.
 
-A craft returning from orbit arrives from the west. Landing it westbound means crossing
-the range and the field high and reversing over the sea; that belongs to the
-energy-management phase this design leaves out.
-
-**Going around westbound points at the range**, 57 km beyond the east threshold. The
-script holds the altitude it engaged at and the centreline until the pilot takes the
-aircraft; below 5 km that is not indefinitely safe.
+**The level leg is not checked against terrain.** The script holds the altitude it was
+engaged at until the slope arrives, and again after a go-around or a missed approach,
+tracking the centreline until the pilot takes the aircraft. Inside 40 km eastbound the
+ground in the 5 km corridor stays under 1.4 km. Engaged west of the range, or left to
+fly on westbound after a go-around, an aircraft below 5 km is pointed at it: the range
+begins 44 km west of the west threshold.
 
 ## Phases and gates
 
 | Phase | Guidance supplies | Leaves when |
 |---|---|---|
-| INTERCEPT | constant altitude; centreline capture; approach speed; gear down | `gsdev` rises through zero: to SLOPE inside the corridor, otherwise the approach is missed and the altitude held |
+| INTERCEPT | constant altitude; centreline capture; approach speed; gear down | `gsdev` rises through zero: to SLOPE inside the corridor, otherwise to MISS |
+| MISS | constant altitude; centreline | the pilot takes the aircraft |
 | SLOPE | `vs_cmd` on the slope; centreline; approach speed | height above the runway falls through the gate height, the threshold is passed, or the corridor is left |
 | FLARE | `sink_cmd = h / τ + v_td`; throttle closed; pitch flies flight path alone | `ship:status` reads `LANDED` |
 | ROLLOUT | brakes; wheel steering holds the centreline | stopped |
@@ -235,7 +239,7 @@ Deferred until the speed-held version has flown.
 ## Flights
 
 One instrumented change per flight. Columns `autoland.ks` adds to the control law's:
-`phase`, `d`, `xtk`, `course` (the commanded course), `href`, `gsdev`, and `hrwy`, the
+`phase` (`INT`, `SLP`, `GA` or `MISS`), `d`, `xtk`, `course` (the commanded course), `href`, `gsdev`, and `hrwy`, the
 altitude above `h_thr`. `gcmd`, `gamma` and `sperr` are the control law's. Wheel height
 off the bounds box, `hwheel`, arrives with the flare.
 
