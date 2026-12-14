@@ -150,8 +150,8 @@ re-litigate these; if one turns out to be wrong, fix it here.*
   (ksp-kos.github.io/KOS/math/geocoordinates.html, .../vessels/alt.html,
   .../vessels/bounds.html, read 2026-12-14).
 - **`TERRAINHEIGHT` answers far from the vessel and is negative over the sea bed.**
-  Sampled out to 40 km from a parked rover: down to -1103 m under open sea east of KSC, up
-  to 981 m in the hills to the west (`survey_runway_17549952.csv`).
+  Sampled out to 200 km from a parked rover: 4908 m in the range west of KSC, below
+  -1000 m under the sea either side (`survey_runway_17548327.csv`).
 - **Trim goes through `ship:control:pilotpitchtrim`, not `ship:control:pitchtrim`.** The
   raw-control one "has no real effect and is just here for completeness" — KSP reads trim
   only off the *pilot's* control structure, never an autopilot's. The pilot ones are

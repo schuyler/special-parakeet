@@ -277,7 +277,8 @@ function control_engage {
       + "  setpoint_slew " + setpoint_slew + " deg/s"
       + "  afbw_released " + afbw_released
       + "  throttle_release_bound " + afbw_throttle_release_bound()
-      + "  sas_was_on " + sas_was_on.
+      + "  sas_was_on " + sas_was_on
+      + "  ipu " + config:ipu.
   local gains is "# gains (kp ki kd)  hdg " + hdg_pid:kp + " " + hdg_pid:ki + " " + hdg_pid:kd
       + "  energy " + energy_pid:kp + " " + energy_pid:ki + " " + energy_pid:kd
       + "  balance " + balance_pid:kp + " " + balance_pid:ki + " " + balance_pid:kd

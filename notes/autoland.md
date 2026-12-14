@@ -2,8 +2,9 @@
 
 *Design register for `reference/original/autoland.ks`. The script flies the approach as
 far as the gate and goes around; flare and rollout are designed here and not built.
-**Nothing in it is flown.** `reference/original/survey_runway.ks` has run once, on the KSC
-runway (`survey_runway_17549952.csv`). Companions: `autopilot-envelope-design.md` (the
+**Nothing in it is flown.** `reference/original/survey_runway.ks` has surveyed the KSC
+runway: `survey_runway_17549952.csv` to 40 km in a corridor 2 km either side, and
+`survey_runway_17548327.csv` to 200 km, 5 km either side. Companions: `autopilot-envelope-design.md` (the
 control layers this stands on, and the envelope card the approach speed belongs to) and
 `powered-descent-invariants.md` (where the gate and refusal structure comes from).*
 
@@ -69,7 +70,7 @@ compass heading changes along it.
 the slope the target moves, so the demand gains the target's own rate:
 
 ```
-vs_cmd = −groundspeed · tan(γ) − gsdev / tau_alt
+vs_cmd = −closing speed · tan(γ) − gsdev / tau_alt
 ```
 
 The first term is the descent that stays on the slope with no error at all, and the
@@ -124,26 +125,39 @@ From `survey_runway_17549952.csv`, marks taken with a rover parked on the paveme
 all three marks and `TERRAINHEIGHT` came within 0.1 m of the pavement's altitude. The
 flare can take wheel height from `BOTTOMALTRADAR` as it is.
 
-**Terrain.** The survey's `ang` is how far above the horizontal the highest ground in a
-4 km-wide corridor stands, seen from the nearer threshold.
+**Terrain.** The survey's `ang` is how far above the horizontal the highest ground in the
+corridor stands, seen from the nearer threshold.
 
-- *Eastbound, over `a`* — the direction a craft returning from orbit arrives in. The
-  largest `ang` is 2.25 deg, a 246 m hill 4.5 km out and 2 km north of the centreline;
-  under the centreline itself the ground there is 161 m. From about 25 km to 40 km out
-  the ground is 700-980 m, at 1.2 to 1.5 deg.
-- *Westbound, over `b`* — open sea from under 2 km out. Nothing stands above the
-  threshold.
+- *Westbound, over the east end.* Open sea from under 2 km out, to 200 km. Nothing stands
+  above the threshold.
+- *Eastbound, over the west end, inside 40 km.* The largest `ang` is 2.25 deg, a 246 m
+  hill 4.5 km out and 2 km north of the centreline. A 3 deg slope clears it by 59 m, and
+  everything else inside 40 km by more.
+- *Eastbound, beyond 40 km.* A range stands across the centreline from 44 to 64 km out.
+  Under the centreline itself it is above 2.4 km from 46 to 56 km and peaks at 4908 m,
+  54 km out; 5 km to either side it is still 3.2 to 4.6 km. Its `ang` reaches 5.4 deg.
+  West of it the ground falls to the sea by 150 km.
 
-A 3 deg slope eastbound therefore clears the worst ground by 0.75 deg: 59 m over that
-hill, 144 m over the centreline beside it, and about 700 m or more above the high ground
-further out. A slope much shallower than 3 does not fit eastbound.
+**So the two directions are not alike.** A 3 deg slope eastbound is inside the range
+from 44 km out: it is 2.9 km up at 54 km, two kilometres under the peak. A straight-in
+eastbound approach has to cross the range above 5 km and be down to the slope's 2.2 km
+by 40 km, which is 11 deg, or fly a slope steeper than 5.4 deg all the way. Westbound
+has no terrain at all. The script's defaults land westbound.
+
+A craft returning from orbit arrives from the west. Landing it westbound means crossing
+the range and the field high and reversing over the sea; that belongs to the
+energy-management phase this design leaves out.
+
+**Going around westbound points at the range**, 57 km beyond the east threshold. The
+script holds the altitude it engaged at and the centreline until the pilot takes the
+aircraft; below 5 km that is not indefinitely safe.
 
 ## Phases and gates
 
 | Phase | Guidance supplies | Leaves when |
 |---|---|---|
-| INTERCEPT | constant altitude; centreline capture; approach speed; gear down | `gsdev` rises through zero |
-| SLOPE | `vs_cmd` on the slope; centreline; approach speed | height above the runway falls through the gate height, or the threshold is passed |
+| INTERCEPT | constant altitude; centreline capture; approach speed; gear down | `gsdev` rises through zero: to SLOPE inside the corridor, otherwise the approach is missed and the altitude held |
+| SLOPE | `vs_cmd` on the slope; centreline; approach speed | height above the runway falls through the gate height, the threshold is passed, or the corridor is left |
 | FLARE | `sink_cmd = h / τ + v_td`; throttle closed; pitch flies flight path alone | `ship:status` reads `LANDED` |
 | ROLLOUT | brakes; wheel steering holds the centreline | stopped |
 | GO-AROUND | the centreline, a climb back to the altitude held in INTERCEPT, approach speed | the pilot takes the aircraft |
@@ -187,6 +201,7 @@ the flare is not built.
 | approach bank limit | bank clamp below cruise's `bank_max` | Load factor multiplies stall speed by `√n`; the limit is the `n` whose stall speed still sits under the approach speed with margin. |
 | `τ` | flare time constant | Several times the pitch-to-sink response time below; the flare's ground run, a few `speed · τ`, short against the runway above. |
 | `v_td` | touchdown sink | What the gear survives, with margin. `powered_descent.ks` found no impact tolerance among a `Part`'s suffixes to derive one from. |
+| `corridor` | half-width inside which the descent is flown | The flank of the survey the slope's terrain clearance was read from. |
 | gate height | where stability is judged | High enough that a go-around's sink reversal completes above the ground. |
 | approach speed | held on the slope | An envelope-card entry: a margin over the craft's stall speed at landing weight. Supplied per craft, not tuned. |
 
@@ -196,26 +211,26 @@ Deferred until the speed-held version has flown.
 
 ## What is not yet known
 
-1. **How the heading loop settles.** `flight_control.ks` marks `hdg_pid` and `n_max`
-   unflown. `tau_xtk` and the intercept angle need its settling time and overshoot after
-   a step in heading error, read from a CSV.
+1. **How the heading loop behaves at approach speed.** Its time constant should be
+   `speed / (1.5 g)`, from the bank its gain commands and the turn rate that bank gives.
+   `autopilot_44341.csv` agrees at one condition: heading error fell from 8.8 to 4.8 deg
+   in 12.2 s at 285 m/s, a time constant of 20 s against the 19 s predicted. That flight
+   was riding its angle-of-attack clamp with the altitude cycling a kilometre either
+   way, so it says nothing about overshoot. At 100 m/s the prediction is 7 s, a third of
+   `tau_xtk`; no log yet shows it.
 2. **The idle glide angle in landing configuration**, per craft: `gamma` at closed
-   throttle, gear down, approach speed held by pitch. One descent measures it. With
-   2.25 deg of terrain under the eastbound slope, a craft whose idle glide is shallower than that cannot hold
-   speed on this approach on throttle alone.
+   throttle, gear down, approach speed held by pitch. One descent measures it. A
+   craft whose idle glide is shallower than the slope cannot hold speed on it on throttle
+   alone.
 3. **Signs.** Which way `xtk` is positive, and that the course turns toward the line: the
    sign check in `autoland.ks`, on the first engagement.
 4. **Other runways.** Only KSC is surveyed.
-5. **Terrain beyond 40 km.** The survey stops there, with the ground west of KSC at
-   980 m and still rising toward a much higher range it did not reach. The slope is
-   surveyed; the level leg flown before the slope is captured is not, and nothing in
-   the script checks the ground under it. A 3 deg slope is 2.2 km up at 40 km and does
-   not reach 6 km until 113 km out.
-6. **Capturing the slope while still off the centreline.** Nothing stops the descent
-   beginning with `xtk` large, outside the corridor the survey covers, and `vs_ff` uses
-   the whole groundspeed where only its component along the centreline closes on the
-   threshold — 15% too much at a 30 deg intercept. Neither matters on a virtual runway;
-   both need settling before an approach to the real one.
+5. **The fed-forward descent rate takes the nose for the track.** It uses the nose's
+   angle off the centreline to find the speed along it; with sideslip the two differ.
+6. **Control tick period.** One pass of `autopilot.ks`'s loop takes about 0.09 s
+   (`autopilot_17548211.csv`); this script's pass does more arithmetic. Its `dt` column
+   on first run says whether the loop still samples fast enough for gains witnessed at
+   that step.
 
 ## Flights
 

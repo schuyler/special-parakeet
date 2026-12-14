@@ -13,7 +13,10 @@
 //
 // It does not land. Below the gate height it climbs back to the altitude it
 // engaged at and holds the centreline there until the pilot takes the
-// aircraft. Design and what is still unknown: notes/autoland.md.
+// aircraft. It only descends inside the corridor either side of the
+// centreline that has been surveyed: if the slope arrives while the
+// aircraft is still outside it, the approach is missed and the altitude is
+// held. Design and what is still unknown: notes/autoland.md.
 //
 // Engage on a rough final: short of the threshold, below the slope, above
 // the gate height, pointed within 90 degrees of the runway heading.
@@ -27,16 +30,16 @@
 
 // The threshold is the end of the runway the approach arrives over; the far
 // point is anywhere further along the centreline, normally the other end.
-// Defaults are the KSC runway's west and east ends, landing eastbound, as
-// marked on the pavement in survey_runway_17549952.csv.
-parameter thr_lat is -0.048561.
-parameter thr_lng is -74.727906.
-parameter far_lat is -0.049669.
-parameter far_lng is -74.488871.
+// Defaults are the KSC runway's east and west ends, landing westbound from
+// over the sea, as marked on the pavement in survey_runway_17549952.csv.
+parameter thr_lat is -0.049669.
+parameter thr_lng is -74.488871.
+parameter far_lat is -0.048561.
+parameter far_lng is -74.727906.
 // Altitude of the runway at the threshold, metres above sea level. The
 // default is not a runway: it is a line in clear air above one, so the
 // whole approach can be flown with nothing under it. The KSC pavement
-// itself is at 69.1 m (same survey).
+// itself is at 68.8 m at that end (same survey).
 parameter h_thr is 3000.
 // Speed to hold from engagement on, m/s. -1 holds the speed being flown at
 // engagement.
@@ -47,16 +50,20 @@ runoncepath("flight_control").  // control_engage()
 
 // --- tunables ---------------------------------------------------------------
 // Every value below is unflown.
-// slope: the approach slope, degrees below the horizontal. The steepest
-// ground under the eastbound approach to KSC stands 2.25 deg above the
-// threshold (survey_runway_17549952.csv); what else bounds the slope is in
+// slope: the approach slope, degrees below the horizontal. Nothing under
+// the westbound approach to KSC stands above the threshold
+// (survey_runway_17548327.csv), so terrain does not bound it there; 3 is
+// the conventional figure. What else bounds the slope is in
 // notes/autoland.md.
 local slope is 3.
 // tau_xtk: seconds in which the cross-track law closes an offset from the
 // centreline, were the heading loop to answer instantly. The lookahead
 // distance of the usual statement of this law is tau_xtk times groundspeed.
-// It has to be several times the heading loop's own settling time, which
-// no log has yet been read for.
+// It has to be several times the heading loop's own time constant, which
+// is speed / (1.5 g): a bank of 1.5 deg per degree of heading error turns
+// the aircraft at g tan(bank) / speed. autopilot_44341.csv shows 20 s at
+// 285 m/s against the 19 s that gives. At 100 m/s it is 7 s, a third of
+// tau_xtk; above about 150 m/s tau_xtk is no longer several times it.
 local tau_xtk is 20.
 // intercept: the largest angle to the centreline the course may take, deg.
 local intercept is 30.
@@ -66,6 +73,11 @@ local intercept is 30.
 local bank_limit is 30.
 // gate_height: height above the runway at which the descent ends, metres.
 local gate_height is 60.
+// corridor: how far either side of the centreline the ground has been
+// surveyed, metres; the descent is flown only inside it. 2000 is the flank
+// of survey_runway_17549952.csv, the survey the slope's terrain clearance
+// was read from.
+local corridor is 2000.
 
 // --- runway geometry ----------------------------------------------------------
 // Positions are unit vectors from the body's centre, built from latitude and
@@ -205,8 +217,11 @@ function fly_approach {
   // The control law's columns come first and are described in
   // flight_control.ks. This script adds:
   // phase is INT while holding alt_hold and capturing the centreline, SLP
-  // while descending the slope, GA once below the gate height or past the
-  // threshold and climbing back to alt_hold.
+  // while descending the slope, GA once the descent has ended -- below the
+  // gate height, past the threshold or outside the corridor -- and the
+  // aircraft is climbing back to alt_hold. MISS is the slope having arrived
+  // while the aircraft was still outside the corridor: alt_hold is held and
+  // no descent is made.
   // d, xtk are runway_fix()'s. course is the compass heading the cross-track
   // law is asking for: the centreline's heading, turned toward the
   // centreline by up to the intercept angle.
@@ -233,6 +248,7 @@ function fly_approach {
       + "  intercept " + intercept + " deg"
       + "  bank_limit " + bank_limit + " deg"
       + "  gate_height " + gate_height + " m"
+      + "  corridor " + corridor + " m"
       + "  alt_hold " + round(alt_hold) + " m ASL"
       + "  target_spd " + round(target_spd, 1) + " m/s"
       + "  rwy_hdg " + round(fix["rwy_hdg"], 2) + " deg"
@@ -269,29 +285,39 @@ function fly_approach {
     // LATERAL: aim off the centreline's heading toward the centreline, by an
     // angle that grows with the offset and stops at the intercept angle.
     // Right of the line steers left, so the angle is subtracted.
-    local course is mod(fix["rwy_hdg"]
-        - max(-intercept, min(intercept,
-              arctan(fix["xtk"] / max(1, tau_xtk * ship:groundspeed))))
-        + 360, 360).
+    local aim_off is max(-intercept, min(intercept,
+        arctan(fix["xtk"] / max(1, tau_xtk * ship:groundspeed)))).
+    local course is mod(fix["rwy_hdg"] - aim_off + 360, 360).
     local hdg_err is heading_error(course).
 
     // VERTICAL: which altitude to hold, and how fast that altitude is itself
-    // moving. On the slope the target descends at groundspeed times the
-    // slope's tangent, and handing the control law that rate is what lets it
-    // follow the slope without trailing above it.
+    // moving. The slope is taken up only inside the surveyed corridor, and
+    // left on going outside it.
     if phase = "INT" and gsdev >= 0 {
-      set phase to "SLP".
-      show_status("slope captured -- descending.").
+      if abs(fix["xtk"]) < corridor {
+        set phase to "SLP".
+        show_status("slope captured -- descending.").
+      } else {
+        set phase to "MISS".
+        show_status("outside corridor at slope -- approach missed.").
+      }
     }
-    if phase = "SLP" and (ship:altitude - h_thr < gate_height or fix["d"] <= 0) {
+    if phase = "SLP" and (ship:altitude - h_thr < gate_height or fix["d"] <= 0
+                          or abs(fix["xtk"]) >= corridor) {
       set phase to "GA".
-      show_status("gate height or threshold -- going around.").
+      show_status("descent ended -- going around.").
     }
     local target_alt is alt_hold.
     local vs_ff is 0.
     if phase = "SLP" {
+      // On the slope the target descends at the slope's tangent times the
+      // speed at which the aircraft is closing on the threshold, and handing
+      // the control law that rate is what lets it follow the slope without
+      // trailing above it. The closing speed is the part of the groundspeed
+      // that lies along the centreline: the nose is hdg_err + aim_off
+      // degrees off the centreline's heading.
       set target_alt to href.
-      set vs_ff to -ship:groundspeed * tan_slope.
+      set vs_ff to -ship:groundspeed * cos(hdg_err + aim_off) * tan_slope.
     }
 
     control_tick:call(hdg_err, target_alt, vs_ff, target_spd, bank_limit, 0).
