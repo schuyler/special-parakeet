@@ -173,16 +173,22 @@ begins 44 km west of the west threshold.
 | GO-AROUND | the centreline, a climb back to the altitude held in INTERCEPT, approach speed | the pilot takes the aircraft |
 
 **The fix is what makes the start position not matter.** It stands on the extended
-centreline, `fix_dist` out. Steering at it first means lining up always begins on the
-centreline with a known length of it ahead, whatever direction the aircraft came from.
-An aircraft that reaches the fix flying away from the runway turns about there. The fix
-counts as reached a turn radius early, so the turn's far point is about level with the
-fix and leaves the aircraft two radii off the line; it closes those at the intercept
-angle over 3.5 radii, then settles over a couple of `tau_xtk`. So the room between the
-fix and the point where the slope arrives has to exceed 3.5 radii and 2 `tau_xtk` of
-flight, and since the radius goes as speed squared, that room sets a fastest speed:
-151 m/s for the 20 km a virtual runway leaves. The script works it out and holds no
-more than that: an aircraft levelling off faster is slowed on the way to the fix.
+centreline. Steering at it first means lining up always begins on the centreline with a
+known length of it ahead, whatever direction the aircraft came from.
+
+**The speed is the aircraft's, and the fix is placed to suit it.** The script does not
+know a craft's stall speed, so it holds the speed asked for, or the one levelled off
+at, and never a slower one of its own choosing. What speed changes is how much
+centreline is needed to line up in, since the turn radius goes as speed squared; so the
+fix is put that much further out than the point where the slope arrives. The second
+flight reached the fix 34 deg off the centreline's heading at 151 m/s and was within
+50 m of the line 11 km later; half a turn radius and three of the cross-track law's
+time constants come to 11.1 km at that speed, and that is the room allowed. It gives a
+fix 30.7 km out at 150 m/s and 35.2 km at 200. Eastbound into KSC the fix is put no
+further than 38 km, short of the range, so above about 230 m/s the room is less than
+wanted. An aircraft that reaches the fix heading away from the runway needs more room
+than this allows at any speed; it lines up late, and takes the slope from above or
+misses.
 
 **A virtual runway is placed from the aircraft, not the aircraft from the runway.** With
 no runway altitude given, the script puts the threshold where the slope meets the
@@ -205,9 +211,7 @@ approach cannot be flown from is changed, not handed back. For a real runway, th
 default, the altitude held is `approach_alt`, a figure that belongs to the runway and
 the direction as the coordinates do: an aircraft above it descends on the way to the
 fix and one below it climbs. For a virtual runway it is the altitude levelled off at,
-raised if need be to the lowest such a runway clears the ground from. The speed held
-is the one wanted or the fastest the room allows, whichever is less: 101 m/s for the
-10.3 km between the fix and where the slope meets 1100 m.
+raised if need be to the lowest such a runway clears the ground from. The speed held is the one wanted.
 
 **Terrain on the way to the fix is the pilot's.** The script is started where nothing
 stands between the aircraft and the fix at the altitudes it will pass through on the
@@ -266,7 +270,8 @@ the flare is not built.
 | `τ` | flare time constant | Several times the pitch-to-sink response time below; the flare's ground run, a few `speed · τ`, short against the runway above. |
 | `v_td` | touchdown sink | What the gear survives, with margin. `powered_descent.ks` found no impact tolerance among a `Part`'s suffixes to derive one from. |
 | `corridor` | half-width inside which the descent is flown | The flank of the survey the slope's terrain clearance was read from. |
-| `fix_dist` | how far out the fix stands | Far enough for the room above at the speeds flown; eastbound into KSC, short of the range at 44 km by the radius of the turn-about. |
+| `line_up_radii`, `line_up_taus` | room to line up in, in turn radii and `tau_xtk` | What the second flight used, arriving 34 deg off the centreline's heading. |
+| `fix_min`, `fix_max` | nearest and furthest the fix is put | The distance that has flown; eastbound into KSC, short of the range at 44 km. |
 | `virtual_capture` | where the slope meets the held altitude, for a virtual runway | Sets the length of the descent to be witnessed. |
 | `virtual_floor` | lowest a virtual runway is placed | Above the highest ground the survey shows inside 40 km. |
 | `approach_alt` | altitude held to the slope, real runway | The highest ground the survey shows under the centreline between the fix and the slope, cleared by several times the altitude error seen in a deceleration. |
@@ -281,6 +286,11 @@ it gives the same stall margin at any weight, from the envelope card's stall ang
 Deferred until the speed-held version has flown.
 
 ## What is not yet known
+
+0. **What speed to approach at.** With none given the script holds whatever speed the
+   aircraft levelled off at, which is a cruise speed, not an approach speed. The
+   craft-free answer is an angle of attack: slow until the wing is at a set fraction of
+   its stall angle and hold that. Not built.
 
 1. **How the heading loop behaves at approach speed.** Its time constant should be
    `speed / (1.5 g)`, from the bank its gain commands and the turn rate that bank gives.
@@ -307,10 +317,8 @@ Deferred until the speed-held version has flown.
    for. `autoland_17548399.csv` was given up after 10 s of it, in the level-off.
 7. **Meeting the slope from above** is unflown, and the twice-the-slope descent it is
    allowed assumes the craft can hold speed that steeply at idle, which is not known.
-8. **The turn-about at the fix** is unflown, and the room it is given is an estimate.
-   An aircraft still slowing when it reaches the fix turns wider than planned. Nothing
-   keeps the speed held above the craft's stall speed but the control law's angle of
-   attack clamp; the fastest speed that fits is not known to be one the craft can fly.
+8. **The turn-about at the fix** is unflown and is not given room.
+   An aircraft still slowing when it reaches the fix turns wider than planned.
    So is the level-off: if the pitch does not settle, the flight path never stays level
    and the script waits in `LVL`.
 9. **The fed-forward descent rate takes the nose for the track.** It uses the nose's

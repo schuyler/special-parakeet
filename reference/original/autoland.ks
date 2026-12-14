@@ -6,9 +6,10 @@
 //   run autoland.          to the runway, at the speed levelled off at
 //   run autoland(100).     to the runway, at 100 m/s
 //   run autoland(-1, -1).  the same approach to a line in clear air
-// Either is brought down to the fastest speed the approach has room for,
-// and the aircraft is taken to the altitude the approach is flown from.
-// Nothing about its state is refused.
+// The speed is the aircraft's: nothing here knows its stall speed, so the
+// speed asked for is the speed flown, and the fix is put far enough out to
+// line up in at that speed. The aircraft is taken to the altitude the
+// approach is flown from. Nothing about its state is refused.
 //
 // This script is the guidance. Each pass it works out where the aircraft is
 // relative to the fix and to two lines -- the centreline over the ground and
@@ -36,8 +37,7 @@
 @lazyglobal off.
 
 // Speed to hold once level, m/s. -1, or anything not above zero, holds the
-// speed the aircraft levels off at. Whichever it is, the speed held is no
-// more than the fastest the approach has room for.
+// speed the aircraft levels off at.
 parameter approach_spd is -1.
 // Altitude of the runway at the threshold, metres above sea level. The
 // default is the KSC pavement at its west end (survey_runway_17549952.csv).
@@ -95,12 +95,24 @@ local gate_height is 60.
 // its terrain angle from. The test against it is flown
 // (autoland_17549015.csv).
 local corridor is 2000.
-// fix_dist: how far out along the extended centreline the fix stands,
-// metres. The aircraft is steered at the fix first, so that wherever it
-// came from, lining up begins on the centreline with this much room.
-// Eastbound into KSC the ground rises from 44 km out
-// (survey_runway_17548327.csv).
-local fix_dist is 30000.
+// The fix stands on the extended centreline, far enough out that the
+// aircraft has room to line up between it and the point where the slope
+// arrives. Steering at it first means lining up always begins on the
+// centreline, wherever the aircraft came from. The room is line_up_radii
+// turn radii and line_up_taus of the cross-track law's time constants at
+// the speed held: autoland_17548781.csv reached the fix 34 deg off the
+// centreline's heading at 151 m/s and was within 50 m of the line 11 km
+// later, and half a radius and three time constants make 11.1 km. An
+// aircraft that reaches the fix heading away from the runway needs more
+// than that and will line up late. fix_min is the nearest the fix is put
+// and the distance that has flown; fix_max is the furthest, short of the
+// range that stands across the eastbound centreline into KSC from 44 km
+// (survey_runway_17548327.csv). line_up_radii, line_up_taus and fix_max
+// are unflown.
+local line_up_radii is 0.5.
+local line_up_taus is 3.
+local fix_min is 30000.
+local fix_max is 38000.
 // virtual_capture: for a virtual runway, how far short of the threshold the
 // slope meets the altitude held, metres. It sets how long the descent is:
 // 10 km of slope at 3 deg is 524 m of height.
@@ -119,12 +131,12 @@ local virtual_floor is 1500.
 // slope meets it 19.7 km out. Unflown.
 local approach_alt is 1100.
 // capture_min, capture_max: the nearest and furthest from the threshold the
-// slope may be met, metres, whatever approach_alt and the runway's altitude
-// work out to. capture_min leaves 5 km of slope, 260 m of height, to be
-// established on before the gate; capture_max leaves a third of the
-// centreline inside the fix to line up in. Unflown.
+// slope may be met in level flight, metres, whatever approach_alt and the
+// runway's altitude work out to. capture_min leaves 5 km of slope, 260 m
+// of height, to be established on before the gate; capture_max leaves a
+// third of the nearest fix's centreline to line up in. Unflown.
 local capture_min is 5000.
-local capture_max is fix_dist * 2 / 3.
+local capture_max is fix_min * 2 / 3.
 // gear_dist: how far from the threshold the gear is lowered, metres over
 // the ground. The pilot's figure: down any earlier it is only drag. On a
 // 3 deg slope 1 km out is 52 m up, so with the gate at 60 m the descent
@@ -171,11 +183,14 @@ local right   is cross3(along, thr_hat).
 local radius  is body:radius.
 local tan_slope is tan(slope).
 
-// The fix: the point on the centreline fix_dist short of the threshold.
-local fix_angle is fix_dist / radius * constant:radtodeg.
-local fix_hat is thr_hat * cos(fix_angle) - along * sin(fix_angle).
-local fix_geo is latlng(arcsin(max(-1, min(1, fix_hat:z))),
-                        arctan2(fix_hat:y, fix_hat:x)).
+// The point on the centreline dist metres short of the threshold, as a
+// position on the ground.
+function centreline_point {
+  parameter dist.
+  local angle is dist / radius * constant:radtodeg.
+  local p is thr_hat * cos(angle) - along * sin(angle).
+  return latlng(arcsin(max(-1, min(1, p:z))), arctan2(p:y, p:x)).
+}
 
 // Where the aircraft is against the runway, from its latitude and longitude:
 //   d        metres over the ground still to fly to the threshold, measured
@@ -245,18 +260,12 @@ function fly_approach {
   //                 the slope meets alt virtual_capture short of it
   //   capture_dist  how far short of the threshold the slope comes down to
   //                 alt
-  //   room          the centreline between the fix and that point, which is
-  //                 what there is to line up in
-  //   fastest       the speed at which lining up exactly fills the room
-  //   spd           the speed to hold: the one wanted, or fastest if that is
-  //                 less
+  //   spd           the speed to hold: the one wanted
   //   turn_radius   the radius of a turn at bank_limit and spd
-  // An aircraft that reaches the fix flying away from the runway turns
-  // about, which leaves it two radii off the line with the turn's far point
-  // about level with the fix, since the fix counts as reached a radius
-  // early. It closes those two radii at the intercept angle, 3.5 radii
-  // along the line at 30 deg, and settles for two of the cross-track law's
-  // time constants.
+  //   room          the centreline wanted between the fix and that point
+  //                 to line up in at spd
+  //   fix_dist      how far out the fix is put: capture_dist and room, but
+  //                 no nearer than fix_min and no further than fix_max
   local plan_for is {
     parameter alt_, spd.
     local capture_ is virtual_capture.
@@ -269,19 +278,16 @@ function fly_approach {
       set capture_ to max(capture_min, min(capture_max, (approach_alt - h_thr) / tan_slope)).
       set hold_ to h_thr + capture_ * tan_slope.
     }
-    local room_ is fix_dist - capture_.
-    local a_ is (2 / tan(intercept)) / (constant:g0 * tan(bank_limit)).
-    local b_ is 2 * tau_xtk.
-    local fastest_ is (-b_ + sqrt(b_ ^ 2 + 4 * a_ * room_)) / (2 * a_).
-    local spd_ is min(spd, fastest_).
+    local radius_ is spd ^ 2 / (constant:g0 * tan(bank_limit)).
+    local room_ is line_up_radii * radius_ + line_up_taus * tau_xtk * spd.
     return lexicon(
       "alt", hold_,
       "rwy_alt", rwy_alt_,
       "capture_dist", capture_,
+      "spd", spd,
+      "turn_radius", radius_,
       "room", room_,
-      "fastest", fastest_,
-      "spd", spd_,
-      "turn_radius", spd_ ^ 2 / (constant:g0 * tan(bank_limit))).
+      "fix_dist", max(fix_min, min(fix_max, capture_ + room_))).
   }.
 
   // KSP's abort action group is a toggle, and the loop below ends when it
@@ -308,6 +314,8 @@ function fly_approach {
   local target_spd  is plan["spd"].
   local rwy_alt     is plan["rwy_alt"].
   local turn_radius is plan["turn_radius"].
+  local fix_dist    is plan["fix_dist"].
+  local fix_geo     is centreline_point(fix_dist).
 
   // --- state row ----------------------------------------------------------
   // The control law's columns come first and are described in
@@ -354,8 +362,10 @@ function fly_approach {
       + "  bank_limit " + bank_limit + " deg"
       + "  gate_height " + gate_height + " m"
       + "  corridor " + corridor + " m"
-      + "  fix_dist " + fix_dist + " m"
-      + "  fix " + round(fix_geo:lat, 5) + " " + round(fix_geo:lng, 5)
+      + "  fix_min " + fix_min + " m"
+      + "  fix_max " + fix_max + " m"
+      + "  line_up_radii " + line_up_radii
+      + "  line_up_taus " + line_up_taus
       + "  virtual_capture " + virtual_capture + " m"
       + "  virtual_floor " + virtual_floor + " m"
       + "  approach_alt " + approach_alt + " m"
@@ -421,18 +431,20 @@ function fly_approach {
         set target_spd to plan["spd"].
         set rwy_alt to plan["rwy_alt"].
         set turn_radius to plan["turn_radius"].
+        set fix_dist to plan["fix_dist"].
+        set fix_geo to centreline_point(fix_dist).
         set phase to "FIX".
-        show_status("level -- to the fix at " + round(alt_hold) + " m, "
-            + round(target_spd) + " m/s.").
+        show_status("level -- fix " + round(fix_dist / 1000) + " km out, "
+            + round(alt_hold) + " m, " + round(target_spd) + " m/s.").
         log "# level  level_alt " + round(level_alt) + " m ASL"
             + "  alt_hold " + round(alt_hold) + " m ASL"
-            + "  wanted_spd " + round(wanted, 1) + " m/s"
             + "  target_spd " + round(target_spd, 1) + " m/s"
             + "  h_thr " + round(rwy_alt, 1) + " m ASL"
             + "  capture_dist " + round(plan["capture_dist"]) + " m"
-            + "  room " + round(plan["room"]) + " m"
             + "  turn_radius " + round(turn_radius) + " m"
-            + "  fastest " + round(plan["fastest"], 1) + " m/s" to flightlog.
+            + "  room " + round(plan["room"]) + " m"
+            + "  fix_dist " + round(fix_dist) + " m"
+            + "  fix " + round(fix_geo:lat, 5) + " " + round(fix_geo:lng, 5) to flightlog.
       }
     }
 
