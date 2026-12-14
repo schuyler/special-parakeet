@@ -129,14 +129,18 @@ re-litigate these; if one turns out to be wrong, fix it here.*
 - **A delegate keeps the locals of the function that made it**: "KOSDelegates of user
   functions do hold their 'closure' information inside themselves", and both
   `del:call(a, b)` and `del(a, b)` call one held in a variable. Delegates can be values
-  in a `lexicon`. **Unverified: writing a captured local.** The docs describe a delegate
-  reading its closure, not `set`-ting it, and show a lexicon entry called only with empty
-  parentheses. `flight_control.ks` keeps its whole state in captured locals its delegates
-  `set`, as `aero.ks`'s `accelerometer()` does; neither has a flight on record. If the
-  write went to a copy the failure would be silent — columns frozen at their initial
-  values — so a log whose `t`, `acc`, `cmd`, `hdgerr` and `sperr` columns change
-  from row to row is the witness (ksp-kos.github.io/KOS/language/delegates.html and .../anonymous.html, read
-  2026-12-14).
+  in a `lexicon`. **A delegate can write its captured locals.** `flight_control.ks` keeps
+  its whole state in locals its delegates `set`. Run on a parked rover
+  (`autopilot_17548211.csv`), the `t`, `acc`, `cmd`, `hdgerr` and `sperr` columns all
+  changed from row to row, where a write made to a copy would have left them frozen at
+  their initial values. The docs describe a delegate reading its closure and say nothing
+  of writing it (ksp-kos.github.io/KOS/language/delegates.html and .../anonymous.html,
+  read 2026-12-14).
+- **One pass of `autopilot.ks`'s loop takes about 0.09 s of game time, four to five
+  physics ticks,** on a parked rover at warp 1 (`autopilot_17548211.csv`, `dt` column):
+  about eleven control ticks a second, not fifty. `config:ipu` for that run is not
+  recorded, and no log from before the control law moved into `flight_control.ks` has a
+  `dt` column to compare with.
 - **On the KSC runway, radar altitude and `TERRAINHEIGHT` both read the pavement.** A
   rover parked at three points on it read `Bounds:BOTTOMALTRADAR` -0.07 to -0.09 m, and
   `TERRAINHEIGHT` within 0.1 m of `Bounds:BOTTOMALT`, the altitude of the craft's lowest
