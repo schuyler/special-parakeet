@@ -182,8 +182,8 @@ fix and leaves the aircraft two radii off the line; it closes those at the inter
 angle over 3.5 radii, then settles over a couple of `tau_xtk`. So the room between the
 fix and the point where the slope arrives has to exceed 3.5 radii and 2 `tau_xtk` of
 flight, and since the radius goes as speed squared, that room sets a fastest speed:
-151 m/s for the 20 km a virtual runway leaves. The script works it out and gives the
-approach up above it.
+151 m/s for the 20 km a virtual runway leaves. The script works it out and holds no
+more than that: an aircraft levelling off faster is slowed on the way to the fix.
 
 **A virtual runway is placed from the aircraft, not the aircraft from the runway.** With
 no runway altitude given, the script puts the threshold where the slope meets the
@@ -201,9 +201,9 @@ level for one of the altitude loop's time constants, that altitude is the one he
 that speed if none was given.
 
 **The approach is planned once level, and given up if it cannot be flown from there:**
-too low for a virtual runway to clear the ground inside 40 km; under the gate height; so
-high that the slope arrives beyond the fix; or faster than the room allows. What can
-already be told before engaging — the present altitude, a speed that was given — is
+too low for a virtual runway to clear the ground inside 40 km; under the gate height; or
+so high that the slope arrives beyond the fix. Speed is never a reason: the script has
+the throttle. What can already be told before engaging, on the present altitude, is
 refused then, with nothing taken. Otherwise the controls are released with the reason on
 the status line.
 
@@ -281,6 +281,9 @@ Deferred until the speed-held version has flown.
 5. **The path to the fix is not checked against terrain**, nor the level-off before it
    or the turn-about at it.
 6. **The turn-about at the fix** is unflown, and the room it is given is an estimate.
+   An aircraft still slowing when it reaches the fix turns wider than planned. Nothing
+   keeps the speed held above the craft's stall speed but the control law's angle of
+   attack clamp; the fastest speed that fits is not known to be one the craft can fly.
    So is the level-off: if the pitch does not settle, the flight path never stays level
    and the script waits in `LVL`.
 7. **The fed-forward descent rate takes the nose for the track.** It uses the nose's
@@ -318,7 +321,7 @@ What it showed wrong with the entry conditions as they then stood:
   by a factor of seven.
 - The altitude held is the altitude at engagement, taken mid-dive.
 
-The level-off, the fix and the speed test above answer these. They are unflown.
+The level-off, the fix and the speed limit above answer these. They are unflown.
 
 The pitch oscillated through the whole flight, 8 deg from one row to the next at the
 median. That belongs to the control law under a railed throttle and is registered in

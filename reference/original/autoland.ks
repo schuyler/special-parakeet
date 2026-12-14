@@ -5,6 +5,7 @@
 //
 //   run autoland.          hold the speed the aircraft levels off at
 //   run autoland(150).     hold 150 m/s
+// Either is brought down to the fastest speed the approach has room for.
 //
 // This script is the guidance. Each pass it works out where the aircraft is
 // relative to the fix and to two lines -- the centreline over the ground and
@@ -33,7 +34,8 @@
 @lazyglobal off.
 
 // Speed to hold once level, m/s. -1 holds the speed the aircraft levels off
-// at.
+// at. Whichever it is, the speed held is no more than the fastest the
+// approach has room for.
 parameter approach_spd is -1.
 // Altitude of the runway at the threshold, metres above sea level. -1 is
 // not a runway: it places a line in clear air so that the slope meets the
@@ -214,7 +216,9 @@ function fly_approach {
   //                 alt_
   //   room          the centreline between the fix and that point, which is
   //                 what there is to line up in
-  //   turn_radius   the radius of a turn at bank_limit and spd
+  //   spd           the speed to hold: the one asked for, or fastest if
+  //                 that is less
+  //   turn_radius   the radius of a turn at bank_limit and that speed
   //   fastest       the speed at which lining up exactly fills the room
   // An aircraft that reaches the fix flying away from the runway turns
   // about, which leaves it two radii off the line with the turn's far point
@@ -243,24 +247,21 @@ function fly_approach {
       set refusal to "at " + round(alt_) + " m the slope is met "
           + round(capture_ / 1000, 1) + " km out, beyond the fix at "
           + round(fix_dist / 1000, 1) + " km.".
-    } else if spd > fastest_ {
-      set refusal to round(spd) + " m/s needs more than the "
-          + round(room_ / 1000, 1) + " km there is to line up in; "
-          + round(fastest_) + " m/s or slower fits.".
     }
+    local spd_ is min(spd, fastest_).
     return lexicon(
       "rwy_alt", rwy_alt_,
       "capture_dist", capture_,
       "room", room_,
-      "turn_radius", spd ^ 2 / (constant:g0 * tan(bank_limit)),
+      "spd", spd_,
+      "turn_radius", spd_ ^ 2 / (constant:g0 * tan(bank_limit)),
       "fastest", fastest_,
       "refusal", refusal).
   }.
 
-  // Refuse before taking anything where that can already be told: on the
-  // present altitude, and on the speed if one was given. A speed of zero
-  // stands in for "not yet known" and fits any room.
-  local plan is plan_for:call(ship:altitude, max(0, approach_spd)).
+  // Refuse before taking anything where that can already be told, which is
+  // on the present altitude. The speed never refuses: too fast is slowed.
+  local plan is plan_for:call(ship:altitude, ship:velocity:surface:mag).
   if plan["refusal"] <> "" {
     print "autoland: " + plan["refusal"] + " Not engaged.".
     return.
@@ -390,9 +391,10 @@ function fly_approach {
       if abs(angle_of_ascent()) > level_within { set level_since to now. }
       if now - level_since >= level_for {
         set alt_hold to ship:altitude.
-        set target_spd to approach_spd.
-        if approach_spd < 0 { set target_spd to ship:velocity:surface:mag. }
-        set plan to plan_for:call(alt_hold, target_spd).
+        local wanted is approach_spd.
+        if approach_spd < 0 { set wanted to ship:velocity:surface:mag. }
+        set plan to plan_for:call(alt_hold, wanted).
+        set target_spd to plan["spd"].
         if plan["refusal"] <> "" {
           set refused to plan["refusal"].
           set done to true.
@@ -401,8 +403,9 @@ function fly_approach {
           set turn_radius to plan["turn_radius"].
           set gear to true.
           set phase to "FIX".
-          show_status("level -- going to the fix.").
+          show_status("level -- going to the fix at " + round(target_spd) + " m/s.").
           log "# level  alt_hold " + round(alt_hold) + " m ASL"
+              + "  wanted_spd " + round(wanted, 1) + " m/s"
               + "  target_spd " + round(target_spd, 1) + " m/s"
               + "  h_thr " + round(rwy_alt, 1) + " m ASL"
               + "  capture_dist " + round(plan["capture_dist"]) + " m"
@@ -417,7 +420,9 @@ function fly_approach {
     local gsdev is ship:altitude - href.
 
     // TO THE FIX: steer at its bearing. It counts as reached within a turn
-    // radius, so the turn onto the centreline begins about a radius early,
+    // radius, so the turn onto the centreline begins about a radius early --
+    // the radius of the speed being flown, if the aircraft has not yet
+    // slowed to the one planned --
     // or once it has slipped more than 90 deg off the nose close by -- an
     // abeam pass the aircraft would otherwise circle back for. The abeam
     // case is only taken below the slope, so lining up never begins with
@@ -426,8 +431,10 @@ function fly_approach {
       set fixd to ground_distance(fix_geo).
       set course to fix_geo:heading.
       set hdg_err to heading_error(course).
-      if fixd < turn_radius
-         or (abs(hdg_err) > 90 and fixd < 4 * turn_radius and gsdev < 0) {
+      local radius_now is max(turn_radius,
+          ship:groundspeed ^ 2 / (constant:g0 * tan(bank_limit))).
+      if fixd < radius_now
+         or (abs(hdg_err) > 90 and fixd < 4 * radius_now and gsdev < 0) {
         set phase to "INT".
         set fixd to 0.
         set turn_dir to 0.
