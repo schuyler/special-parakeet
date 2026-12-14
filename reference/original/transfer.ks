@@ -16,13 +16,15 @@ clearscreen.
 // at an apsis because there the target's velocity is purely horizontal, so
 // the final match burn is a pure magnitude change.
 //
-// This script does not hunt for a well-timed window. Once the two radii
-// are chosen, Kepler freezes the transfer's shape, departure point, and
-// flight time; the only timing freedom in the whole procedure is when the
-// departure crossing happens, and that is steps 1-2's business. Run this
-// after loiter says the window is open (or detune has made one). The
-// departure state is read from the actual predicted orbit — radius and
-// speed at the crossing — so arriving on a detuned loiter orbit is fine.
+// Once the two radii are chosen, Kepler freezes the transfer's shape,
+// departure point, and flight time; the only timing freedom is which lap's
+// crossing of the departure point we leave on. Steps 1-2 arrange for one of
+// those crossings to be a window; this script finds it by scoring each lap
+// within default_max_wait by how far the target is from the apsis at that
+// lap's arrival, and departs on the earliest lap within approach_tol of
+// target travel of the best score. The departure state is read from the
+// actual predicted orbit — radius and speed at the crossing — so arriving
+// on a detuned loiter orbit is fine.
 //
 // Collapse, two ways. If the flight plan already predicts a closest
 // approach inside approach_tol, the transfer is flown or already planned
@@ -116,7 +118,7 @@ function main {
       if not found or est < chosen["est"] {
         set found to true.
         set chosen to lexicon(
-          "aps", aps_name, "r2", r2, "est", est,
+          "aps", aps_name, "r2", r2, "est", est, "t_aps", t_aps0,
           "dir", positionat(target, t_aps0) - body:position).
       }
     }
@@ -152,6 +154,28 @@ function main {
   local t_h is constant:pi * sqrt(a_t ^ 3 / mu).
   local dv_dep is visviva(r_dep, a_t) - v_dep.
   local dv_arr is abs(visviva(r2, a_tgt) - visviva(r2, a_t)).
+
+  // Every lap crosses the same point at the same speed, so r_dep, v_dep and
+  // t_h hold for all of them. err is the arrival's offset from the target's
+  // nearest apsis passage, in [-t_tgt/2, t_tgt/2); slack is approach_tol
+  // expressed as seconds of target travel.
+  local laps is ceiling(default_max_wait(t_ship, t_tgt) / t_ship).
+  local slack is approach_tol / visviva(r2, a_tgt).
+  local errs is list().
+  local best_err is t_tgt.
+  from { local j is 0. } until j > laps step { set j to j + 1. } do {
+    local err is mod(t_dep + j * t_ship + t_h - chosen["t_aps"], t_tgt).
+    set err to mod(err + 1.5 * t_tgt, t_tgt) - t_tgt / 2.
+    errs:add(abs(err)).
+    set best_err to min(best_err, abs(err)).
+  }
+  local lap is 0.
+  until errs[lap] <= best_err + slack {
+    set lap to lap + 1.
+  }
+  set t_dep to t_dep + lap * t_ship.
+  print "Departing on lap " + (lap + 1) + " of " + (laps + 1) + " searched;"
+    + " arrival is " + round(errs[lap]) + " s off the apsis passage.".
 
   until not hasnode {
     remove nextnode.
