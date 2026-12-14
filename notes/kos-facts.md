@@ -115,7 +115,7 @@ re-litigate these; if one turns out to be wrong, fix it here.*
   `EXISTS(path)` tests for the file. Collections of numbers, strings and booleans
   serialize, so a `lexicon` of scalars survives between runs
   (ksp-kos.github.io/KOS/commands/files.html and .../serialization.html, read 2026-12-14;
-  relied on by `survey_runway.ks`, unflown).
+  relied on by `survey_runway.ks`, which wrote and read `runway.json` across four runs).
 - **`SHIP:STATUS` is one of** `LANDED`, `SPLASHED`, `PRELAUNCH`, `FLYING`, `SUB_ORBITAL`,
   `ORBITING`, `ESCAPING`, `DOCKED`
   (ksp-kos.github.io/KOS/structures/vessels/vessel.html, read 2026-12-14).
@@ -137,14 +137,17 @@ re-litigate these; if one turns out to be wrong, fix it here.*
   values — so a log whose `t`, `acc`, `cmd`, `hdgerr` and `sperr` columns change
   from row to row is the witness (ksp-kos.github.io/KOS/language/delegates.html and .../anonymous.html, read
   2026-12-14).
-- **Open: what counts as ground under a structure.** The docs call `TERRAINHEIGHT` "the
-  terrain above sea level" and `ALT:RADAR` height "above the ground terrain", and say
-  nothing about buildings such as the KSC runway, about water, or — for
-  `Bounds:BOTTOMALTRADAR` — what the radar reading stops at. `Bounds:BOTTOMALT` is plain
-  above-sea-level altitude of the box's lowest corner, so parked it is the pavement's
-  altitude whatever the answer. `survey_runway.ks` logs all four on the runway to settle
-  it (ksp-kos.github.io/KOS/math/geocoordinates.html, .../vessels/alt.html,
+- **On the KSC runway, radar altitude and `TERRAINHEIGHT` both read the pavement.** A
+  rover parked at three points on it read `Bounds:BOTTOMALTRADAR` -0.07 to -0.09 m, and
+  `TERRAINHEIGHT` within 0.1 m of `Bounds:BOTTOMALT`, the altitude of the craft's lowest
+  point (`survey_runway_17549952.csv`). The docs call both "terrain" and do not say what
+  a structure standing on the terrain does to them; this is one runway, measured, and
+  says nothing about a building that stands proud of the ground
+  (ksp-kos.github.io/KOS/math/geocoordinates.html, .../vessels/alt.html,
   .../vessels/bounds.html, read 2026-12-14).
+- **`TERRAINHEIGHT` answers far from the vessel and is negative over the sea bed.**
+  Sampled out to 40 km from a parked rover: -1044 m under open sea east of KSC, 980 m in
+  the hills to the west (`survey_runway_17549952.csv`).
 - **Trim goes through `ship:control:pilotpitchtrim`, not `ship:control:pitchtrim`.** The
   raw-control one "has no real effect and is just here for completeness" — KSP reads trim
   only off the *pilot's* control structure, never an autopilot's. The pilot ones are

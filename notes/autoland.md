@@ -1,11 +1,11 @@
 # Autoland: a powered approach, flare and rollout
 
-*Design register for `reference/original/autoland.ks`. **Not built, and nothing here is
-flown.** `reference/original/survey_runway.ks` exists and is unflown; it supplies the
-runway and terrain numbers this design leaves blank. Companions:
-`autopilot-envelope-design.md` (the control layers this stands on, and the envelope card
-the approach speed belongs to) and `powered-descent-invariants.md` (where the gate and
-refusal structure comes from).*
+*Design register for `reference/original/autoland.ks`. The script flies the approach as
+far as the gate and goes around; flare and rollout are designed here and not built.
+**Nothing in it is flown.** `reference/original/survey_runway.ks` has run once, on the KSC
+runway (`survey_runway_17549952.csv`). Companions: `autopilot-envelope-design.md` (the
+control layers this stands on, and the envelope card the approach speed belongs to) and
+`powered-descent-invariants.md` (where the gate and refusal structure comes from).*
 
 ## Scope
 
@@ -25,32 +25,44 @@ Out of scope, by choice:
 
 ## The premise: guidance over an unchanged control law
 
-`autopilot.ks` already separates guidance from control. Its control law takes three
-things — a heading error, an altitude target, a speed target — and flies them through the
-heading cascade and TECS. Its guidance is a waypoint chase that supplies the first and
-holds the other two constant. An approach is a different guidance layer supplying the
-same three, each now a function of where the aircraft is relative to a line:
+The control law takes a heading error, an altitude target and a speed target, and flies
+them through the heading cascade and TECS. `autopilot.ks`'s guidance is a waypoint chase
+that supplies the first and holds the other two constant. An approach is a different
+guidance layer supplying the same three, each now a function of where the aircraft is
+relative to a line:
 
 ```
 cross-track xtk --> course cmd --> hdg_err  \
-slope dev gsdev --> gamma_cmd                >  autopilot.ks's control law, unchanged
+slope dev gsdev --> gamma_cmd                >  flight_control.ks, unchanged
 approach speed  --> acmd                    /
 ```
 
-The control law is to be lifted out of `autopilot.ks` into a library both scripts load,
-so an envelope fix is made once. The lift follows `autopilot.ks`'s own verification
-flights and gets a flight of its own: it moves code that has flights behind it, and its
-signature is that nothing moved.
+The control law is `reference/original/flight_control.ks`, which both scripts load, so
+an envelope fix is made once. `control_engage()` takes the controls and returns the law
+as delegates; each pass, guidance calls
+
+```
+control_tick:call(hdg_err, target_alt, vs_ff, target_spd, bank_limit, turn_hold)
+```
+
+and the approach differs from the waypoint chase only in what it passes: `vs_ff` is the
+rate the altitude target is itself moving, zero for a held altitude, and `bank_limit` is
+the bank the heading loop may command. The library's log columns come first in a row and
+each script adds its own after them. **The library is unflown**, and so is
+`autopilot.ks` as rewritten over it.
 
 Steering at the bearing to a waypoint arrives over the point on whatever heading the
 approach happened to have. A runway needs the aircraft *on a line*, travelling along it,
 in two planes at once; that is the whole of what is new.
 
-**Lateral.** `course_cmd = rwy_hdg − atan(xtk / L)`, clamped to an intercept angle, and
+**Lateral.** `course = rwy_hdg − atan(xtk / L)`, clamped to an intercept angle, and
 `hdg_err` is that course less the compass heading. Far from the line this flies a fixed
 intercept; near it, the commanded course turns onto the runway heading in proportion to
 the offset. If the heading loop delivered the course instantly, `xtk` would decay with
-time constant `L / speed`; `L` is therefore a time, expressed as a distance.
+time constant `L / groundspeed`, so the tunable is that time, `tau_xtk`, and
+`L = tau_xtk · groundspeed`. `xtk` is positive to the right of the landing direction,
+and `rwy_hdg` is the centreline's heading abeam the aircraft, since a great circle's
+compass heading changes along it.
 
 **Vertical.** TECS's altitude demand is `vs_cmd = (target_alt − altitude) / tau_alt`. On
 the slope the target moves, so the demand gains the target's own rate:
@@ -91,10 +103,36 @@ give the heading, the line, the length and the elevation of the pavement.
   330 m at 20 km out. A straight line would read that as slope error.
 - `gsdev = ship:altitude − href`, metres, positive above the slope.
 
-`h_thr` is the pavement, from `Bounds:BOTTOMALT` with the craft parked on it, not
-`TERRAINHEIGHT`. The docs describe `TERRAINHEIGHT` as terrain and do not say whether a
-structure standing on the terrain counts; the survey records both so the difference is
-measured.
+`h_thr` is the pavement's altitude, from `Bounds:BOTTOMALT` with a craft parked on it.
+
+## The KSC runway, surveyed
+
+From `survey_runway_17549952.csv`, marks taken with a rover parked on the pavement.
+
+| | |
+|---|---|
+| west end, `a` | -0.048561, -74.727906, pavement 69.11 m ASL |
+| east end, `b` | -0.049669, -74.488871, pavement 68.78 m ASL |
+| length | 2503 m |
+| heading | 090.27 eastbound, 270.27 westbound |
+| half-width | 23.1 m: the edge mark's distance off the `a`-`b` line, so only as good as the marks' placement on the centreline |
+
+**Radar altitude reads the pavement.** Parked, `BOTTOMALTRADAR` read -0.07 to -0.09 m at
+all three marks and `TERRAINHEIGHT` came within 0.1 m of the pavement's altitude. The
+flare can take wheel height from `BOTTOMALTRADAR` as it is.
+
+**Terrain.** The survey's `ang` is how far above the horizontal the highest ground in a
+4 km-wide corridor stands, seen from the nearer threshold.
+
+- *Eastbound, over `a`* — the direction a craft returning from orbit arrives in. The
+  largest `ang` is 2.25 deg, a 246 m hill 4.5 km out and 2 km north of the centreline;
+  under the centreline itself the ground there is 161 m. From 23 to 40 km out the
+  ground rises to 700-980 m, at 1.2 to 1.5 deg.
+- *Westbound, over `b`* — open sea from 4 km out. Nothing stands above the threshold.
+
+A 3 deg slope eastbound therefore clears the worst ground by 0.75 deg: 59 m over that
+hill, 144 m over the centreline beside it, and over 700 m above the high ground further
+out. A slope much shallower than 3 does not fit eastbound.
 
 ## Phases and gates
 
@@ -104,7 +142,7 @@ measured.
 | SLOPE | `vs_cmd` on the slope; centreline; approach speed | wheel height falls through the gate height |
 | FLARE | `sink_cmd = h / τ + v_td`; throttle closed; pitch flies flight path alone | `ship:status` reads `LANDED` |
 | ROLLOUT | brakes; wheel steering holds the centreline | stopped |
-| GO-AROUND | runway heading, a climb to a safe altitude, approach speed | at that altitude, then released to the pilot |
+| GO-AROUND | the centreline, a climb back to the altitude held in INTERCEPT, approach speed | the pilot takes the aircraft |
 
 **The slope is met from below, in level flight.** Capture is then a transition out of
 altitude hold, and the reference comes down to the aircraft instead of the aircraft
@@ -133,12 +171,13 @@ captured after the gear is down (`kos-facts.md`: the box goes stale on a shape c
 
 ## Tunables, and what argues each
 
-None has a value yet. All are unflown.
+Values are in `autoland.ks`, each marked unflown. Flare `τ` and `v_td` have no value;
+the flare is not built.
 
 | Tunable | What it is | The argument that sets it |
 |---|---|---|
 | `γ` | approach slope | Above the steepest terrain angle on that approach (survey `ang`) plus clearance; below the craft's idle glide angle in landing configuration; and shallow enough that the flare can arrest `speed · sin γ`. |
-| `L` | lateral lookahead | `L / speed` must be several times the heading loop's own settling time, or the outer loop outruns the inner and oscillates. |
+| `tau_xtk` | time to close a cross-track offset | Several times the heading loop's own settling time, or the outer loop outruns the inner and oscillates. |
 | intercept clamp | largest angle to the centreline | Small enough that the turn onto the line, at the approach bank limit's turn radius, finishes before the slope is captured. |
 | approach bank limit | bank clamp below cruise's `bank_max` | Load factor multiplies stall speed by `√n`; the limit is the `n` whose stall speed still sits under the approach speed with margin. |
 | `τ` | flare time constant | Several times the pitch-to-sink response time below; the flare's ground run, a few `speed · τ`, short against the runway above. |
@@ -152,34 +191,30 @@ Deferred until the speed-held version has flown.
 
 ## What is not yet known
 
-1. **The runway.** Coordinates, heading, length, elevation, half-width: `survey_runway.ks`
-   marks `a`, `b`, `edge`.
-2. **Terrain under each approach**: the survey's profile and its `ang` column. This fixes
-   which direction to land in as much as it fixes `γ`.
-3. **Whether radar altitude sees the pavement.** The survey reads `BOTTOMALTRADAR` and
-   `ALT:RADAR` with the wheels on the runway. Near zero means the flare can use it as is;
-   near `surface − terrain` means radar sees through to the ground beneath and flare
-   height has to be `Bounds:BOTTOMALT − h_thr` instead.
-4. **How the heading loop settles.** `autopilot.ks` marks `hdg_pid` and `n_max` unflown.
-   `L` and the intercept clamp need its settling time and overshoot after a waypoint
-   switch, read from a CSV.
-5. **The idle glide angle in landing configuration**, per craft: `gamma` at closed
-   throttle, gear down, approach speed held by pitch. One descent measures it.
-6. **Signs.** Which way `xtk` is positive, and that `course_cmd` turns toward the line:
-   a sign check on the first engagement, like those in `autopilot.ks`.
+1. **How the heading loop settles.** `flight_control.ks` marks `hdg_pid` and `n_max`
+   unflown. `tau_xtk` and the intercept angle need its settling time and overshoot after
+   a step in heading error, read from a CSV.
+2. **The idle glide angle in landing configuration**, per craft: `gamma` at closed
+   throttle, gear down, approach speed held by pitch. One descent measures it. With 3 deg
+   as the floor eastbound, a craft whose idle glide is shallower than that cannot hold
+   speed on this approach on throttle alone.
+3. **Signs.** Which way `xtk` is positive, and that the course turns toward the line: the
+   sign check in `autoland.ks`, on the first engagement.
+4. **Other runways.** Only KSC is surveyed.
 
 ## Flights
 
-One instrumented change per flight. New columns over `autopilot.ks`'s row: `phase`, `d`,
-`xtk`, `course` (the commanded course), `href`, `gsdev`, `hwheel`. `gcmd`, `gamma` and
-`sperr` are already there.
+One instrumented change per flight. Columns `autoland.ks` adds to the control law's:
+`phase`, `d`, `xtk`, `course` (the commanded course), `href`, `gsdev`, and `hrwy`, the
+altitude above `h_thr`. `gcmd`, `gamma` and `sperr` are the control law's. Wheel height
+off the bounds box, `hwheel`, arrives with the flare.
 
 1. **Virtual runway.** `h_thr` raised about 3 km, so the whole approach is flown in clear
    air and the gate always goes around. Signatures, with bounds to be stated before the
    flight: peak `|xtk|` after capture and its time to settle; peak `|gsdev|` after slope
    capture and its time to settle; `thr` against its closed rail on the slope, which
    shows whether `γ` is inside the idle glide; `xtk`, `gsdev` and `sperr` at the gate.
-2. **Real approach, forced go-around.** Witnesses `hwheel` against the real pavement, the
+2. **Real approach, forced go-around.** Witnesses `hrwy` against the real pavement, the
    gate's verdict, and the height lost in the go-around.
 3. **Flare.** Sink, `tas · sin(gamma)`, against `hwheel / τ + v_td` through the flare,
    and on the row before `LANDED`.
