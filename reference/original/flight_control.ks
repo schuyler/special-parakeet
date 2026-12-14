@@ -52,8 +52,9 @@ function control_engage {
   // tick a pass took 0.09 to 0.10 s, four or five ticks
   // (autopilot_17548321.csv, autoland_17548399.csv), which makes it about
   // a thousand instructions. 2000 leaves room for a caller's own guidance.
-  // Unflown at that rate: every flight on record sampled at 0.09 s or
-  // slower. The prior setting is put back at release.
+  // Flown at 2000 (autoland_17548781.csv): dt 0.02 s, and pitch within
+  // 0.05 deg of its command at the median, at q 5.5 to 16. The prior
+  // setting is put back at release.
   local control_ipu is 2000.
   local ipu_prior is config:ipu.
   set config:ipu to max(ipu_prior, control_ipu).

@@ -60,7 +60,10 @@ runoncepath("aero").            // heading_error(), ground_distance(),
 runoncepath("flight_control").  // control_engage()
 
 // --- tunables ---------------------------------------------------------------
-// Every value below is unflown unless it says otherwise.
+// All but capture_min, capture_max and gear_dist have flown once, at
+// 151 m/s and 6.7 km on a virtual runway (autoland_17548781.csv); what that
+// flight showed of each is in notes/autoland.md. One flight at one
+// condition.
 // slope: the approach slope, degrees below the horizontal. Inside 40 km and
 // within the corridor, the steepest ground under the eastbound approach to
 // KSC stands 2.25 deg above the threshold (survey_runway_17549952.csv).

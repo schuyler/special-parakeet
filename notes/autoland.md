@@ -2,8 +2,7 @@
 
 *Design register for `reference/original/autoland.ks`. The script flies the approach as
 far as the gate and goes around; flare and rollout are designed here and not built.
-One flight is behind it (`autoland_17549015.csv`, below); the level-off, the fix and the
-entry checks are unflown. `reference/original/survey_runway.ks` has surveyed the KSC
+Two flights are behind it, below; the second flew a whole approach to a virtual runway. `reference/original/survey_runway.ks` has surveyed the KSC
 runway: `survey_runway_17549952.csv` to 40 km in a corridor 2 km either side, and
 `survey_runway_17548327.csv` to 200 km, 5 km either side. Companions: `autopilot-envelope-design.md` (the
 control layers this stands on, and the envelope card the approach speed belongs to) and
@@ -343,6 +342,37 @@ They are unflown.
 The pitch oscillated through the whole flight, 8 deg from one row to the next at the
 median. That belongs to the control law under a railed throttle and is registered in
 `autopilot-envelope-design.md`.
+
+## The second flight: a whole approach
+
+`autoland_17548781.csv`, engaged 59 km west of the threshold and 21 km south of the
+centreline at 6720 m and 251 m/s, descending at 3.6 deg. Virtual runway; `config:ipu`
+2000, `dt` 0.02 s. Every phase ran in order and none was missed.
+
+| Phase | From | What happened |
+|---|---|---|
+| `LVL` | 0 s | Flight path from -3.6 to within 1 deg in 5 s; planned at 10 s on 6677 m and, wanting 251 m/s, 151 m/s. |
+| `FIX` | 10 s | Slowed 100 m/s in 74 s with the throttle closed for 16 of them; altitude went 112 m high, then 90 m low, and was inside 5 m from 110 s. Reached the fix's turn radius at 194 s, 2.2 km off the line and 34 deg off its heading. |
+| `INT` | 194 s | Inside the corridor within seconds; crossed the line and overshot 149 m; inside 50 m from 270 s, 11 km of the 20 km of room used. Largest bank 15.5 deg. |
+| `SLP` | 354 s, 9.9 km out | Trailed the slope by 44 m at 10 s, inside 10 m from 30 s, then 4 m high and steady at a flight path of -3.0. Throttle 0.22 to 0.29; speed within 2 m/s. |
+| `GA` | 414 s, 54 m above the runway | Climbing back when the pilot took the aircraft at 427 s. |
+
+What it settles and what it leaves:
+
+- **The slope is inside this craft's idle glide at this condition**, with the throttle a
+  quarter open: 151 m/s at 6.5 km, q under 6 kPa. Lower and slower is not shown.
+- **The 44 m at capture is the fed-forward rate arriving as a step.** The descent rate
+  is 7.9 m/s and the altitude loop's time constant 5 s; their product is 40 m. Beginning
+  the descent that much before the slope arrives would remove it.
+- **A standing 11 to 13 m to the right of the line**, with the heading error at -0.2 to
+  -0.3 deg and no bank. The heading loop has no integral, so a quarter of a degree
+  between where the nose points and where the aircraft goes is held as an offset of
+  `tau_xtk` times groundspeed times its tangent, which is 13 m. The pavement's half-width
+  is 23 m.
+- **The fix was reached heading toward the runway.** The turn-about, and the room
+  estimated for it, are still unflown.
+- **Pitch followed its command** within 0.05 deg at the median with the control law run
+  every tick, at q 5.5 to 16. The oscillation above q 27 is not tested by this flight.
 
 ## Flights
 

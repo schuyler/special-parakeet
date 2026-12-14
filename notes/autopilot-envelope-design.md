@@ -254,6 +254,11 @@ conditions of `autoland_17548399.csv`, with the gains untouched:
 - `cmd − pitch` stays within about half a degree through the level-off, where it had a
   median of 3.8 and reached 9.
 
+`autoland_17548781.csv` flew at the new rate, `dt` 0.02 s, and pitch followed its command
+within 0.05 deg at the median, but it slowed to 151 m/s at 6.7 km and never saw more
+than 16 kPa. It shows the gains are sound at the fast rate; it does not test the
+condition that oscillated.
+
 If it does, the fault was the step. If the pitch still swings with `dt` at 0.02, the
 gain itself is too high for this craft at that dynamic pressure, and the layer stack
 above already says what follows: the attitude gains carry the craft irreducibly, a
