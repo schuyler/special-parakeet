@@ -21,7 +21,7 @@
 //   approach speed  --> target_spd              /
 //
 // It does not land. Below the gate height it climbs back to the altitude it
-// levelled off at and holds the centreline there until the pilot takes the
+// was holding and holds the centreline there until the pilot takes the
 // aircraft. It only descends inside the corridor either side of the
 // centreline that has been surveyed: if the slope arrives while the
 // aircraft is still outside it, the approach is missed and the altitude is
@@ -119,12 +119,13 @@ local capture_max is fix_dist / 2.
 // gear_dist: how far from the threshold the gear is lowered, metres over
 // the ground. The pilot's figure: down any earlier it is only drag. On a
 // 3 deg slope 1 km out is 52 m up, so with the gate at 60 m the descent
-// ends before the gear is reached, and this script as it stands never
-// lowers it.
+// normally ends before the gear is reached; only an approach still above
+// the slope at 1 km lowers it.
 local gear_dist is 1000.
 // level_within, level_for: the aircraft counts as level once its flight
 // path has stayed within level_within degrees of the horizon for level_for
-// seconds, and the altitude and speed it then has are the ones held.
+// seconds, and the approach is planned on the altitude and speed it then
+// has.
 // level_for is the altitude loop's own time constant, so the loop has had
 // that long to act; at 1 deg and 170 m/s the vertical speed is 3 m/s.
 local level_within is 1.
@@ -428,12 +429,12 @@ function fly_approach {
     local gsdev is ship:altitude - href.
 
     // TO THE FIX: steer at its bearing. It counts as reached within a turn
-    // radius, so the turn onto the centreline begins about a radius early --
+    // radius, so the turn onto the centreline begins about a radius early:
     // the radius of the speed being flown, if the aircraft has not yet
-    // slowed to the one planned --
-    // or once it has slipped more than 90 deg off the nose close by -- an
-    // abeam pass the aircraft would otherwise circle back for. The abeam
-    // case is only taken below the slope, so lining up never begins with
+    // slowed to the one planned. It also counts as reached once it has
+    // slipped more than 90 deg off the nose within four of the planned
+    // radii -- an abeam pass the aircraft would otherwise circle back for --
+    // but only below the slope, so that case never begins lining up with
     // the slope already overhead.
     if phase = "FIX" {
       set fixd to ground_distance(fix_geo).
@@ -442,7 +443,7 @@ function fly_approach {
       local radius_now is max(turn_radius,
           ship:groundspeed ^ 2 / (constant:g0 * tan(bank_limit))).
       if fixd < radius_now
-         or (abs(hdg_err) > 90 and fixd < 4 * radius_now and gsdev < 0) {
+         or (abs(hdg_err) > 90 and fixd < 4 * turn_radius and gsdev < 0) {
         set phase to "INT".
         set fixd to 0.
         set turn_dir to 0.

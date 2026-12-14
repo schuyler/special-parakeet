@@ -219,7 +219,8 @@ stack on the capture.
 
 **The gear comes down 1 km from the threshold**, the pilot's figure: any earlier it is
 only drag. On a 3 deg slope that is 52 m up, below the 60 m gate, so two things follow.
-The script as it stands, which goes around at the gate, never lowers the gear. And once
+The script as it stands, which goes around at the gate, lowers the gear only if it is
+still above the slope 1 km out. And once
 a landing is built, the gear's drag and trim change arrive after the approach has been
 judged stable and a few seconds before the flare; the idle glide the slope is bounded
 by is then the clean one for all but the last kilometre.
@@ -229,7 +230,7 @@ abort. At the gate height the approach is either stable — `xtk` inside the pav
 half-width, `gsdev`, speed error and angle of attack inside bounds — or the script goes
 around. It does not try to rescue an approach below the gate. Until the flare is built
 there is nothing to pass the gate to, so the script goes around at the gate whatever the
-approach looks like. Nothing is refused at entry. Go-around needs no special control: a higher altitude target is an energy
+approach looks like. Go-around needs no special control: a higher altitude target is an energy
 error, and TECS opens the throttle for it.
 
 **Flare leaves TECS.** Commanding sink in proportion to height makes height decay
