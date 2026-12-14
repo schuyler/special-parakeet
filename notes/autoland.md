@@ -165,7 +165,7 @@ begins 44 km west of the west threshold.
 | Phase | Guidance supplies | Leaves when |
 |---|---|---|
 | LEVEL | wings level; the altitude and speed targets follow the aircraft, so only the rates are nulled | the flight path has stayed within `level_within` of level for `level_for` |
-| FIX | constant altitude; the bearing of the fix; approach speed; gear down | within a turn radius of the fix, or abeam it close by and below the slope |
+| FIX | the altitude held; the bearing of the fix; approach speed | within a turn radius of the fix, or abeam it close by and below the slope |
 | INTERCEPT | constant altitude; centreline capture; approach speed | `gsdev` rises through zero: to SLOPE inside the corridor, otherwise to MISS |
 | MISS | constant altitude; centreline | the pilot takes the aircraft |
 | SLOPE | `vs_cmd` on the slope; centreline; approach speed | height above the runway falls through the gate height, the threshold is passed, or the corridor is left |
@@ -213,9 +213,16 @@ or the fastest the room allows, whichever is less.
 altitude hold, and the reference comes down to the aircraft instead of the aircraft
 chasing it.
 
-**Deceleration and gear happen on the way to the fix.** Slowing to approach speed and
-dropping the gear are each an energy transient and a trim change. In level flight TECS
-meets them one at a time; on the slope they would stack on the capture.
+**Deceleration happens on the way to the fix.** Slowing to approach speed is an energy
+transient and a trim change. In level flight TECS meets it alone; on the slope it would
+stack on the capture.
+
+**The gear comes down 1 km from the threshold**, the pilot's figure: any earlier it is
+only drag. On a 3 deg slope that is 52 m up, below the 60 m gate, so two things follow.
+The script as it stands, which goes around at the gate, never lowers the gear. And once
+a landing is built, the gear's drag and trim change arrive after the approach has been
+judged stable and a few seconds before the flare; the idle glide the slope is bounded
+by is then the clean one for all but the last kilometre.
 
 **The gate is refusal**, as in the powered descent, where declining to ignite is the
 abort. At the gate height the approach is either stable — `xtk` inside the pavement's
@@ -253,6 +260,7 @@ the flare is not built.
 | `virtual_floor` | lowest a virtual runway is placed | Above the highest ground the survey shows inside 40 km. |
 | `capture_min`, `capture_max` | nearest and furthest the slope may be met, real runway | Enough slope to be established on before the gate; half the centreline inside the fix left to line up in. |
 | `level_within`, `level_for` | what counts as having levelled off | Level for one of the altitude loop's time constants, so the loop has had that long to act. |
+| `gear_dist` | where the gear is lowered | The pilot's figure; earlier is drag for nothing. |
 | gate height | where stability is judged | High enough that a go-around's sink reversal completes above the ground. |
 | approach speed | held on the slope | An envelope-card entry: a margin over the craft's stall speed at landing weight. Supplied per craft, not tuned. |
 
@@ -273,8 +281,8 @@ Deferred until the speed-held version has flown.
    overshooting. `autopilot_17548321.csv` is looser: 18.9 s against 16.2 at about
    237 m/s, through an altitude excursion. At 100 m/s the prediction is 7 s, a third of `tau_xtk`; no log yet shows
    it.
-2. **The idle glide angle in landing configuration**, per craft: `gamma` at closed
-   throttle, gear down, approach speed held by pitch. One descent measures it. A
+2. **The idle glide angle**, per craft: `gamma` at closed throttle, gear up, approach
+   speed held by pitch. One descent measures it. A
    craft whose idle glide is shallower than the slope cannot hold speed on it on throttle
    alone.
 3. **Signs** are witnessed for a centreline to the aircraft's left (the first flight,

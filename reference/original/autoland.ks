@@ -116,6 +116,12 @@ local virtual_floor is 1500.
 // between the fix and the threshold to line up in.
 local capture_min is 5000.
 local capture_max is fix_dist / 2.
+// gear_dist: how far from the threshold the gear is lowered, metres over
+// the ground. The pilot's figure: down any earlier it is only drag. On a
+// 3 deg slope 1 km out is 52 m up, so with the gate at 60 m the descent
+// ends before the gear is reached, and this script as it stands never
+// lowers it.
+local gear_dist is 1000.
 // level_within, level_for: the aircraft counts as level once its flight
 // path has stayed within level_within degrees of the horizon for level_for
 // seconds, and the altitude and speed it then has are the ones held.
@@ -343,6 +349,7 @@ function fly_approach {
       + "  virtual_floor " + virtual_floor + " m"
       + "  capture_min " + capture_min + " m"
       + "  capture_max " + capture_max + " m"
+      + "  gear_dist " + gear_dist + " m"
       + "  level_within " + level_within + " deg"
       + "  level_for " + level_for + " s"
       + "  gamma " + round(angle_of_ascent(), 2) + " deg"
@@ -371,6 +378,7 @@ function fly_approach {
   local done        is false.
   local last_note   is time:seconds.
   local level_since is time:seconds.  // when the flight path last left level
+  local gear_lowered is false.  // whether this script put the gear down
   local turn_dir    is 0.   // turn-direction latch: +1 or -1 while a heading
                             // error near 180 deg holds one turn direction,
                             // 0 when released
@@ -401,7 +409,6 @@ function fly_approach {
         set target_spd to plan["spd"].
         set rwy_alt to plan["rwy_alt"].
         set turn_radius to plan["turn_radius"].
-        set gear to true.
         set phase to "FIX".
         show_status("level -- to the fix at " + round(alt_hold) + " m, "
             + round(target_spd) + " m/s.").
@@ -477,6 +484,16 @@ function fly_approach {
                           or abs(pos["xtk"]) >= corridor) {
       set phase to "GA".
       show_status("descent ended -- going around.").
+      if gear_lowered {
+        set gear to false.
+        set gear_lowered to false.
+      }
+    }
+    // Gear: down on the slope inside gear_dist, and back up on going around
+    // if it was this script that lowered it.
+    if phase = "SLP" and pos["d"] < gear_dist and not gear {
+      set gear to true.
+      set gear_lowered to true.
     }
     local target_alt is alt_hold.
     local vs_ff is 0.
