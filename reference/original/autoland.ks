@@ -1,12 +1,17 @@
-// autoland.ks -- fly an approach to a runway: capture its extended
-// centreline, meet the approach slope from below in level flight, descend
-// along it to the gate height, and go around.
+// autoland.ks -- fly an approach to a runway from wherever the aircraft is:
+// go to a fix on the runway's extended centreline, line up, meet the
+// approach slope from below in level flight, descend along it to the gate
+// height, and go around.
+//
+//   run autoland.          hold the present speed
+//   run autoland(150).     hold 150 m/s
 //
 // This script is the guidance. Each pass it works out where the aircraft is
-// relative to two lines -- the centreline over the ground and the slope
-// above it -- and hands the control law in flight_control.ks a heading
-// error, an altitude target and the rate that target is moving:
+// relative to the fix and to two lines -- the centreline over the ground and
+// the slope above it -- and hands the control law in flight_control.ks a
+// heading error, an altitude target and the rate that target is moving:
 //
+//   bearing to the fix, then
 //   cross-track xtk --> course --> heading err  \
 //   slope height    --> target_alt, vs_ff        >  flight_control.ks
 //   approach speed  --> target_spd              /
@@ -18,9 +23,8 @@
 // aircraft is still outside it, the approach is missed and the altitude is
 // held. Design and what is still unknown: notes/autoland.md.
 //
-// Engage on a rough final: short of the threshold, below the slope, above
-// the gate height, pointed within 90 degrees of the runway heading.
-// Otherwise the script says which of those failed and takes nothing.
+// The altitude at engagement is held all the way to the slope, and nothing
+// here checks the ground under that path.
 //
 // If this script exits without "released" on the status line -- an uncaught
 // exception -- AFBW stays switched off and the raw axes stay at whatever
@@ -28,6 +32,16 @@
 
 @lazyglobal off.
 
+// Speed to hold from engagement on, m/s. -1 holds the speed being flown at
+// engagement.
+parameter approach_spd is -1.
+// Altitude of the runway at the threshold, metres above sea level. -1 is
+// not a runway: it places a line in clear air so that the slope meets the
+// altitude being flown at engagement virtual_capture metres short of the
+// threshold, and the whole approach is flown without climbing or
+// descending to reach it. The KSC pavement itself is at 69.1 m at its west
+// end (survey_runway_17549952.csv).
+parameter h_thr is -1.
 // The threshold is the end of the runway the approach arrives over; the far
 // point is anywhere further along the centreline, normally the other end.
 // Defaults are the KSC runway's west and east ends, landing eastbound, as
@@ -36,20 +50,13 @@ parameter thr_lat is -0.048561.
 parameter thr_lng is -74.727906.
 parameter far_lat is -0.049669.
 parameter far_lng is -74.488871.
-// Altitude of the runway at the threshold, metres above sea level. The
-// default is not a runway: it is a line in clear air above one, so the
-// whole approach can be flown with nothing under it. The KSC pavement
-// itself is at 69.1 m at that end (same survey).
-parameter h_thr is 3000.
-// Speed to hold from engagement on, m/s. -1 holds the speed being flown at
-// engagement.
-parameter approach_spd is -1.
 
-runoncepath("aero").            // heading_error()
+runoncepath("aero").            // heading_error(), ground_distance(),
+                                // angle_of_ascent()
 runoncepath("flight_control").  // control_engage()
 
 // --- tunables ---------------------------------------------------------------
-// Every value below is unflown.
+// Every value below is unflown unless it says otherwise.
 // slope: the approach slope, degrees below the horizontal. Inside 40 km and
 // within the corridor, the steepest ground under the eastbound approach to
 // KSC stands 2.25 deg above the threshold (survey_runway_17549952.csv).
@@ -71,15 +78,35 @@ local tau_xtk is 20.
 local intercept is 30.
 // bank_limit: the largest bank the heading loop may command on approach,
 // deg. At 30 the load factor is 1.15 and the stall speed 7% above its
-// wings-level value.
+// wings-level value. Flown at 295 m/s (autoland_17549015.csv): the turn it
+// gave was 1.14 deg/s against the 1.12 of g tan(bank) / speed.
 local bank_limit is 30.
 // gate_height: height above the runway at which the descent ends, metres.
 local gate_height is 60.
 // corridor: how far either side of the centreline the ground has been
 // surveyed, metres; the descent is flown only inside it. 2000 is the flank
 // of survey_runway_17549952.csv, the survey the slope comment above reads
-// its terrain angle from.
+// its terrain angle from. The test against it is flown
+// (autoland_17549015.csv).
 local corridor is 2000.
+// fix_dist: how far out along the extended centreline the fix stands,
+// metres. The aircraft is steered at the fix first, so that wherever it
+// came from, lining up begins on the centreline with this much room.
+// Eastbound into KSC the ground rises from 44 km out
+// (survey_runway_17548327.csv).
+local fix_dist is 30000.
+// virtual_capture: for a virtual runway, how far short of the threshold the
+// slope meets the altitude held, metres. It sets how long the descent is:
+// 10 km of slope at 3 deg is 524 m of height.
+local virtual_capture is 10000.
+// virtual_floor: the lowest a virtual runway may be placed, metres above
+// sea level. Inside 40 km of KSC and 5 km either side of the centreline the
+// ground stays under 1362 m (survey_runway_17548327.csv).
+local virtual_floor is 1500.
+// level_within: how far from level the flight path may be at engagement,
+// deg. The altitude and speed at engagement are the ones held, so they have
+// to be an altitude and speed the aircraft was holding.
+local level_within is 2.
 
 // --- runway geometry ----------------------------------------------------------
 // Positions are unit vectors from the body's centre, built from latitude and
@@ -112,6 +139,12 @@ local right   is cross3(along, thr_hat).
 local radius  is body:radius.
 local tan_slope is tan(slope).
 
+// The fix: the point on the centreline fix_dist short of the threshold.
+local fix_angle is fix_dist / radius * constant:radtodeg.
+local fix_hat is thr_hat * cos(fix_angle) - along * sin(fix_angle).
+local fix_geo is latlng(arcsin(max(-1, min(1, fix_hat:z))),
+                        arctan2(fix_hat:y, fix_hat:x)).
+
 // Where the aircraft is against the runway, from its latitude and longitude:
 //   d        metres over the ground still to fly to the threshold, measured
 //            along the centreline; negative once past it
@@ -139,8 +172,9 @@ function runway_fix {
 }
 
 // --- display --------------------------------------------------------------------
-// Screen rows the fixed display occupies: a status line, then one line per
-// value below it.
+// Screen rows the fixed display occupies: a line saying where the approach
+// has got to, a status line, then one line per value below it.
+local title_row   is 0.
 local status_row  is 1.
 local readout_top is 3.
 local col_names   is list().   // filled in once the control law is engaged
@@ -169,27 +203,59 @@ function show_status {
 
 // --- the approach -----------------------------------------------------------------
 function fly_approach {
+  // What the approach will hold, and the geometry that follows from it.
+  local alt_hold   is ship:altitude.
+  local target_spd is approach_spd.
+  if approach_spd < 0 { set target_spd to ship:velocity:surface:mag. }
+  local rwy_alt is h_thr.
+  if h_thr < 0 { set rwy_alt to alt_hold - virtual_capture * tan_slope. }
+  // capture_dist: how far short of the threshold the slope comes down to
+  // alt_hold. room: the centreline between the fix and that point, which
+  // is what there is to line up in.
+  local capture_dist is (alt_hold - rwy_alt) / tan_slope.
+  local room is fix_dist - capture_dist.
+  // turn_radius: the radius of a turn at bank_limit and the speed held.
+  local turn_radius is target_spd ^ 2 / (constant:g0 * tan(bank_limit)).
+  // The room an aircraft needs if it reaches the fix flying away from the
+  // runway: it turns about, which carries it one radius further out and two
+  // radii off the line; closes those two radii at the intercept angle, 3.5
+  // radii along the line at 30 deg; and settles for two of the cross-track
+  // law's time constants. Net of the radius gained outbound, that is 2.5
+  // radii and 2 tau_xtk of flight. fastest is the speed at which that
+  // exactly fills the room.
+  local radii_gain is 2 / tan(intercept) - 1.
+  local a_ is radii_gain / (constant:g0 * tan(bank_limit)).
+  local b_ is 2 * tau_xtk.
+  local fastest is 0.
+  if room > 0 { set fastest to (-b_ + sqrt(b_ ^ 2 + 4 * a_ * room)) / (2 * a_). }
+
   // Refuse an engagement the approach cannot be flown from, before taking
   // anything.
-  local fix is runway_fix().
-  local href is h_thr + fix["d"] * tan_slope.
-  if fix["d"] <= 0 {
-    print "autoland: already past the threshold (" + round(-fix["d"]) + " m). Not engaged.".
+  if abs(angle_of_ascent()) > level_within {
+    print "autoland: flight path is " + round(angle_of_ascent(), 1)
+        + " deg; level off first. Not engaged.".
     return.
   }
-  if ship:altitude >= href {
-    print "autoland: above the slope by " + round(ship:altitude - href)
-        + " m; the slope is met from below. Not engaged.".
+  if h_thr < 0 and rwy_alt < virtual_floor {
+    print "autoland: too low for a virtual runway; engage above "
+        + round(virtual_floor + virtual_capture * tan_slope) + " m. Not engaged.".
     return.
   }
-  if ship:altitude - h_thr < gate_height {
-    print "autoland: " + round(ship:altitude - h_thr) + " m above the runway's "
-        + h_thr + " m, under the gate height. Not engaged.".
+  if alt_hold - rwy_alt < gate_height {
+    print "autoland: " + round(alt_hold - rwy_alt) + " m above the runway's "
+        + round(rwy_alt) + " m, under the gate height. Not engaged.".
     return.
   }
-  if abs(heading_error(fix["rwy_hdg"])) >= 90 {
-    print "autoland: heading away from the runway heading "
-        + round(fix["rwy_hdg"]) + ". Not engaged.".
+  if room <= 0 {
+    print "autoland: at " + round(alt_hold) + " m the slope is met "
+        + round(capture_dist / 1000, 1) + " km out, beyond the fix at "
+        + round(fix_dist / 1000, 1) + " km. Not engaged.".
+    return.
+  }
+  if target_spd > fastest {
+    print "autoland: " + round(target_spd) + " m/s needs more room to line up than the "
+        + round(room / 1000, 1) + " km there is; " + round(fastest)
+        + " m/s or slower fits. Not engaged.".
     return.
   }
 
@@ -203,36 +269,33 @@ function fly_approach {
   }
 
   // Take the controls. The control law captures the throttle and angle of
-  // attack being flown; this script captures the altitude to hold until the
-  // slope comes down to it, and the speed.
+  // attack being flown.
   local ctl is control_engage().
   local control_tick    is ctl["tick"].
   local control_row     is ctl["row"].
   local control_release is ctl["release"].
-
-  local alt_hold   is ship:altitude.
-  local target_spd is approach_spd.
-  if approach_spd < 0 { set target_spd to ship:velocity:surface:mag. }
   set gear to true.
 
   // --- state row ----------------------------------------------------------
   // The control law's columns come first and are described in
   // flight_control.ks. This script adds:
-  // phase is INT while holding alt_hold and capturing the centreline, SLP
-  // while descending the slope, GA once the descent has ended -- below the
-  // gate height, past the threshold or outside the corridor -- and the
-  // aircraft is climbing back to alt_hold. MISS is the slope having arrived
-  // while the aircraft was still outside the corridor: alt_hold is held and
-  // no descent is made.
-  // d, xtk are runway_fix()'s. course is the compass heading the cross-track
-  // law is asking for: the centreline's heading, turned toward the
-  // centreline by up to the intercept angle.
+  // phase is FIX while steering at the fix, INT while holding alt_hold and
+  // capturing the centreline, SLP while descending the slope, GA once the
+  // descent has ended -- below the gate height, past the threshold or
+  // outside the corridor -- and the aircraft is climbing back to alt_hold.
+  // MISS is the slope having arrived while the aircraft was still outside
+  // the corridor: alt_hold is held and no descent is made.
+  // fixd is the distance over the ground to the fix, 0 once it is reached.
+  // d, xtk are runway_fix()'s. course is the compass heading being asked
+  // for: the bearing of the fix, and after it the centreline's heading
+  // turned toward the centreline by up to the intercept angle.
   // href is the slope's altitude above sea level at this d; gsdev is the
   // aircraft's altitude less href, positive above the slope, whatever the
-  // phase. hrwy is the aircraft's altitude less h_thr, its height above the
-  // runway.
+  // phase. hrwy is the aircraft's altitude less the runway's, its height
+  // above the runway.
   set col_names to ctl["col_names"]:copy().
   col_names:add("phase").
+  col_names:add("fixd").
   col_names:add("d").
   col_names:add("xtk").
   col_names:add("course").
@@ -242,61 +305,102 @@ function fly_approach {
 
   // Lines beginning '#' are the settings the flight is judged against: this
   // script's own, then the control law's.
+  local pos is runway_fix().
   local settings is "# threshold " + thr_lat + " " + thr_lng
       + "  far " + far_lat + " " + far_lng
-      + "  h_thr " + h_thr + " m ASL"
+      + "  h_thr " + round(rwy_alt, 1) + " m ASL"
+      + "  virtual " + (h_thr < 0)
       + "  slope " + slope + " deg"
       + "  tau_xtk " + tau_xtk + " s"
       + "  intercept " + intercept + " deg"
       + "  bank_limit " + bank_limit + " deg"
       + "  gate_height " + gate_height + " m"
       + "  corridor " + corridor + " m"
+      + "  fix_dist " + fix_dist + " m"
+      + "  fix " + round(fix_geo:lat, 5) + " " + round(fix_geo:lng, 5)
+      + "  capture_dist " + round(capture_dist) + " m"
+      + "  room " + round(room) + " m"
+      + "  turn_radius " + round(turn_radius) + " m"
+      + "  fastest " + round(fastest, 1) + " m/s"
       + "  alt_hold " + round(alt_hold) + " m ASL"
       + "  target_spd " + round(target_spd, 1) + " m/s"
-      + "  rwy_hdg " + round(fix["rwy_hdg"], 2) + " deg"
-      + "  d " + round(fix["d"]) + " m"
-      + "  xtk " + round(fix["xtk"]) + " m".
+      + "  rwy_hdg " + round(pos["rwy_hdg"], 2) + " deg"
+      + "  d " + round(pos["d"]) + " m"
+      + "  xtk " + round(pos["xtk"]) + " m".
   local flightlog is "autoland_" + round(time:seconds) + ".csv".
   log settings to flightlog.
   for line in ctl["header"] { log line to flightlog. }
   log col_names:join(",") to flightlog.
 
   clearscreen.
-  print "autoland  " + round(target_spd) + " m/s  " + flightlog at (1, 0).
-  show_status(abort_note + "abort (backspace) hands controls back.").
+  show_status(abort_note + flightlog + "  backspace hands back.").
 
   // --- guidance loop --------------------------------------------------------
   // SIGN CHECK (cross-track): xtk should be positive with the centreline on
   // the aircraft's left, looking along the landing direction, and |xtk|
-  // should shrink from engagement. If xtk has the wrong sign, the fault is
-  // in right, above. If its sign is right and it grows, look at hdgerr:
-  // shrinking means the course is being flown and is the wrong course, so
-  // negate the arctan term where course is formed; growing means the
-  // heading loop is not flying the course, which is flight_control.ks's
-  // heading sign check.
-  local phase     is "INT".
+  // should shrink once the aircraft is lined up. If xtk has the wrong sign,
+  // the fault is in right, above. If its sign is right and it grows, look
+  // at hdgerr: shrinking means the course is being flown and is the wrong
+  // course, so negate the arctan term where course is formed; growing means
+  // the heading loop is not flying the course, which is flight_control.ks's
+  // heading sign check. autoland_17549015.csv witnessed both signs right
+  // with the centreline on the left.
+  local phase     is "FIX".
   local done      is false.
   local last_note is time:seconds.
+  local turn_dir  is 0.   // turn-direction latch: +1 or -1 while a heading
+                          // error near 180 deg holds one turn direction,
+                          // 0 when released
   until done {
     local now is time:seconds.
 
-    set fix to runway_fix().
-    set href to h_thr + fix["d"] * tan_slope.
+    set pos to runway_fix().
+    local href is rwy_alt + pos["d"] * tan_slope.
     local gsdev is ship:altitude - href.
 
-    // LATERAL: aim off the centreline's heading toward the centreline, by an
-    // angle that grows with the offset and stops at the intercept angle.
-    // Right of the line steers left, so the angle is subtracted.
-    local aim_off is max(-intercept, min(intercept,
-        arctan(fix["xtk"] / max(1, tau_xtk * ship:groundspeed)))).
-    local course is mod(fix["rwy_hdg"] - aim_off + 360, 360).
-    local hdg_err is heading_error(course).
+    // LATERAL. To the fix: steer at its bearing. It counts as reached
+    // within a turn radius, so the turn onto the centreline begins about a
+    // radius early, or once it has slipped more than 90 deg off the nose
+    // close by -- an abeam pass the aircraft would otherwise circle back
+    // for.
+    local fixd is 0.
+    local course is 0.
+    local hdg_err is 0.
+    local aim_off is 0.
+    if phase = "FIX" {
+      set fixd to ground_distance(fix_geo).
+      set course to fix_geo:heading.
+      set hdg_err to heading_error(course).
+      if fixd < turn_radius or (abs(hdg_err) > 90 and fixd < 4 * turn_radius) {
+        set phase to "INT".
+        set fixd to 0.
+        show_status("fix reached -- lining up.").
+      }
+    }
+    // On the centreline: aim off the centreline's heading toward the
+    // centreline, by an angle that grows with the offset and stops at the
+    // intercept angle. Right of the line steers left, so the angle is
+    // subtracted.
+    if phase <> "FIX" {
+      set aim_off to max(-intercept, min(intercept,
+          arctan(pos["xtk"] / max(1, tau_xtk * ship:groundspeed)))).
+      set course to mod(pos["rwy_hdg"] - aim_off + 360, 360).
+      set hdg_err to heading_error(course).
+    }
+    // A heading error near 180 deg flips sign sample to sample and the bank
+    // command with it: latch one turn direction and hold it until the error
+    // is well inside the wrap. Thresholds as in autopilot.ks, where
+    // autopilot_17548273.csv flew them.
+    if abs(hdg_err) > 120 and turn_dir = 0 {
+      set turn_dir to choose 1 if hdg_err > 0 else -1.
+    }
+    if abs(hdg_err) < 90 { set turn_dir to 0. }
 
     // VERTICAL: which altitude to hold, and how fast that altitude is itself
     // moving. The slope is taken up only inside the surveyed corridor, and
     // left on going outside it.
     if phase = "INT" and gsdev >= 0 {
-      if abs(fix["xtk"]) < corridor {
+      if abs(pos["xtk"]) < corridor {
         set phase to "SLP".
         show_status("slope captured -- descending.").
       } else {
@@ -304,8 +408,8 @@ function fly_approach {
         show_status("outside corridor at slope -- approach missed.").
       }
     }
-    if phase = "SLP" and (ship:altitude - h_thr < gate_height or fix["d"] <= 0
-                          or abs(fix["xtk"]) >= corridor) {
+    if phase = "SLP" and (ship:altitude - rwy_alt < gate_height or pos["d"] <= 0
+                          or abs(pos["xtk"]) >= corridor) {
       set phase to "GA".
       show_status("descent ended -- going around.").
     }
@@ -322,20 +426,26 @@ function fly_approach {
       set vs_ff to -ship:groundspeed * cos(hdg_err + aim_off) * tan_slope.
     }
 
-    control_tick:call(hdg_err, target_alt, vs_ff, target_spd, bank_limit, 0).
+    control_tick:call(hdg_err, target_alt, vs_ff, target_spd, bank_limit, turn_dir).
 
     // one state row a second, to the console and the log
     if now - last_note >= 1 {
       local row is control_row:call().
       row:add(phase).
-      row:add(round(fix["d"])).
-      row:add(round(fix["xtk"], 1)).
+      row:add(round(fixd)).
+      row:add(round(pos["d"])).
+      row:add(round(pos["xtk"], 1)).
       row:add(round(course, 2)).
       row:add(round(href, 1)).
       row:add(round(gsdev, 1)).
-      row:add(round(ship:altitude - h_thr, 1)).
+      row:add(round(ship:altitude - rwy_alt, 1)).
       log row:join(",") to flightlog.
       show_readout(row).
+      print ("autoland " + phase
+          + "  fix " + round(fixd / 1000, 1) + " km"
+          + "  rwy " + round(pos["d"] / 1000, 1) + " km"
+          + "  off " + round(pos["xtk"]) + " m"):padright(terminal:width - 2)
+          at (1, title_row).
       set last_note to now.
     }
 
