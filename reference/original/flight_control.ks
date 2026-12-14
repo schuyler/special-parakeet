@@ -123,8 +123,10 @@ function control_engage {
   // out of acceleration, and the error is the difference of the two. So kp
   // 0.5 would cancel an error outright, and kp sits under that so the
   // integral, not overshoot, closes the last of it; ki keeps kp / ki, the
-  // integral time, at 14 s. Unflown. At kp 0.7, ki 0.05 the pitch command
-  // and the pitch drove each other into a growing 8 s oscillation
+  // integral time, at 14 s. Flown at 3400 m and 233 m/s, q 22
+  // (autopilot_17548321.csv): settled pitch held within 0.04 deg of its
+  // command with no oscillation. At kp 0.7, ki 0.05 the pitch command and
+  // the pitch drove each other into a growing 8 s oscillation
   // (autopilot_17548273.csv; notes/autopilot-envelope-design.md).
   local balance_pid is pidloop(0.35, 0.025, 0, -pitch_range, pitch_range).
   // The demands are clamped above, but the measured rates enter the balance

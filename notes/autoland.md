@@ -228,7 +228,8 @@ Deferred until the speed-held version has flown.
    way, so it says nothing about overshoot. `autopilot_17548273.csv`, the first flight on
    `flight_control.ks`, is a second condition and a clean one: 24.4 to 9.1 deg in 12.9 s
    at 190 m/s, 13.1 s against 12.9 predicted, and the error stopped at -0.1 deg without
-   overshooting. At 100 m/s the prediction is 7 s, a third of `tau_xtk`; no log yet shows
+   overshooting. `autopilot_17548321.csv` is looser: 18.9 s against 16.2 at about
+   237 m/s, through an altitude excursion. At 100 m/s the prediction is 7 s, a third of `tau_xtk`; no log yet shows
    it.
 2. **The idle glide angle in landing configuration**, per craft: `gamma` at closed
    throttle, gear down, approach speed held by pitch. One descent measures it. A
@@ -239,8 +240,8 @@ Deferred until the speed-held version has flown.
 4. **Other runways.** Only KSC is surveyed.
 5. **The fed-forward descent rate takes the nose for the track.** It uses the nose's
    angle off the centreline to find the speed along it; with sideslip the two differ.
-6. **Control tick period.** One pass of `autopilot.ks`'s loop takes about 0.09 s
-   (`autopilot_17548211.csv`); this script's pass does more arithmetic. Its `dt` column
+6. **Control tick period.** One pass of `autopilot.ks`'s loop takes about 0.09 s at
+   `config:ipu` 200 (`autopilot_17548321.csv`), so some 900 instructions; this script's pass does more arithmetic. Its `dt` column
    on first run says whether the loop still samples fast enough for gains witnessed at
    that step.
 

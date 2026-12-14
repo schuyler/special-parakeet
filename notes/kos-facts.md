@@ -139,7 +139,8 @@ re-litigate these; if one turns out to be wrong, fix it here.*
 - **One pass of `autopilot.ks`'s loop takes about 0.09 s of game time, four to five
   physics ticks,** on a parked rover at warp 1 (`autopilot_17548211.csv`, `dt` column):
   about eleven control ticks a second, not fifty. `config:ipu`, a readable scalar, was
-  not recorded for that run and is in the settings line of later ones. No log from
+  not recorded for that run; a flight at 0.09 s read 200 (`autopilot_17548321.csv`), which
+  makes a pass about 900 instructions. No log from
   before the control law moved into `flight_control.ks` has a `dt` column to compare
   with.
 - **On the KSC runway, radar altitude and `TERRAINHEIGHT` both read the pavement.** A

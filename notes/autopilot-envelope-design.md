@@ -150,12 +150,27 @@ condition on the same pitch gains, with no acceleration path: over 106 s no 8 s 
 held a pitch swing above 0.06 deg.
 
 `kp` 0.35 and `ki` 0.025 halve the controller, keeping the margin under the exact gain
-and the 14 s integral time. Unflown. What a flight at the same condition has to show:
+and the 14 s integral time. `autopilot_17548321.csv` flew them at 3400 m and 233 m/s,
+q 22, the same craft, and the oscillation did not appear. From 96 s on, the pitch swing
+over successive 8 s windows ran 0.08, 0.16, 0.12, 0.04, 0.07, 0.03, 0.01, 0.01, 0.01,
+0.00 deg, `errB`'s fell to nothing with it, and pitch stayed within 0.04 deg of its
+command. The flight ended with `err` at -0.2 m.
 
-- pitch and `errB` swing over successive 8 s windows flat or shrinking once the turn has
-  settled;
-- `err` still inside 5 m, and the balloon on rolling out of the turn compared with the
-  68 m it was, since a weaker balance loop trades speed for height more slowly.
+**The engagement transient is not settled.** Both flights engaged with the waypoint
+astern and flew a turn of about 170 deg at 60 deg of bank, and they are not at the same
+speed or height, so the comparison is loose:
 
-A swing that still grows, more slowly, says the factor of two was not the whole of it,
-and `acc_tau` is the next thing to look at.
+| | `kp` 0.7, 190 m/s, 650 m | `kp` 0.35, 233 m/s, 3400 m |
+|---|---|---|
+| largest `err` in the turn | 33 m | 129 m |
+| largest `err` rolling out | 68 m | 163 m |
+| `err` inside 5 m from | 78 s | 117 s |
+| speed error, extremes | 4.8 m/s | 9.9 m/s |
+| throttle, highest | 0.42 | 0.79 |
+
+On the second flight the altitude went 129 m low, 163 m high, 56 m low, then inside 6 m:
+one exchange of height and speed about 50 s long, losing two thirds of itself each half
+cycle. In the turn the speed fell 10 m/s while the throttle took 20 s to climb from
+0.25 to 0.79, and with speed served first the height paid for it. Whether the larger
+excursion belongs to the weaker balance loop, to the faster turn, or to how slowly the
+throttle answers a 60 deg bank, these two flights cannot say.
