@@ -115,7 +115,7 @@ re-litigate these; if one turns out to be wrong, fix it here.*
   `EXISTS(path)` tests for the file. Collections of numbers, strings and booleans
   serialize, so a `lexicon` of scalars survives between runs
   (ksp-kos.github.io/KOS/commands/files.html and .../serialization.html, read 2026-12-14;
-  relied on by `survey_runway.ks`, which wrote and read `runway.json` across four runs).
+  relied on by `survey_runway.ks`, which wrote `runway.json` in its mark runs and read it back for the profile).
 - **`SHIP:STATUS` is one of** `LANDED`, `SPLASHED`, `PRELAUNCH`, `FLYING`, `SUB_ORBITAL`,
   `ORBITING`, `ESCAPING`, `DOCKED`
   (ksp-kos.github.io/KOS/structures/vessels/vessel.html, read 2026-12-14).
@@ -146,8 +146,8 @@ re-litigate these; if one turns out to be wrong, fix it here.*
   (ksp-kos.github.io/KOS/math/geocoordinates.html, .../vessels/alt.html,
   .../vessels/bounds.html, read 2026-12-14).
 - **`TERRAINHEIGHT` answers far from the vessel and is negative over the sea bed.**
-  Sampled out to 40 km from a parked rover: -1044 m under open sea east of KSC, 980 m in
-  the hills to the west (`survey_runway_17549952.csv`).
+  Sampled out to 40 km from a parked rover: down to -1103 m under open sea east of KSC, up
+  to 981 m in the hills to the west (`survey_runway_17549952.csv`).
 - **Trim goes through `ship:control:pilotpitchtrim`, not `ship:control:pitchtrim`.** The
   raw-control one "has no real effect and is just here for completeness" — KSP reads trim
   only off the *pilot's* control structure, never an autopilot's. The pilot ones are

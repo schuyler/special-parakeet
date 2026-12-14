@@ -9,9 +9,9 @@ control layers this stands on, and the envelope card the approach speed belongs 
 
 ## Scope
 
-The pilot hand-flies to a rough final: inside the capture box, pointed within the
-intercept clamp of the runway heading, below the approach slope, with jet fuel aboard.
-The script takes it from there to a stop on the pavement.
+The pilot hand-flies to a rough final, with jet fuel aboard: short of the threshold,
+below the approach slope, pointed within 90 degrees of the runway heading. The design
+takes it from there to a stop on the pavement; the script, so far, to the gate.
 
 Out of scope, by choice:
 
@@ -91,11 +91,12 @@ angle is also the only slope a dead-stick approach can fly.
 
 ## Geometry
 
-The runway is two surveyed points, `a` and `b`, on the centreline at either end. They
+The runway is two surveyed points on the centreline: the threshold the approach arrives
+over, and a far point, normally the other end. They
 give the heading, the line, the length and the elevation of the pavement.
 
-- `d`: ground distance to the threshold along the great circle, as `ground_distance()`
-  measures it.
+- `d`: ground distance still to fly to the threshold, measured along the centreline to
+  the point abeam the aircraft; negative once past it.
 - `xtk`: distance off the extended centreline, signed.
 - `href = h_thr + d · tan(γ)`, compared against `ship:altitude`. Altitude above sea
   level, not the vertical component of a straight-line vector to the threshold: the
@@ -126,20 +127,21 @@ flare can take wheel height from `BOTTOMALTRADAR` as it is.
 
 - *Eastbound, over `a`* — the direction a craft returning from orbit arrives in. The
   largest `ang` is 2.25 deg, a 246 m hill 4.5 km out and 2 km north of the centreline;
-  under the centreline itself the ground there is 161 m. From 23 to 40 km out the
-  ground rises to 700-980 m, at 1.2 to 1.5 deg.
-- *Westbound, over `b`* — open sea from 4 km out. Nothing stands above the threshold.
+  under the centreline itself the ground there is 161 m. From about 25 km to 40 km out
+  the ground is 700-980 m, at 1.2 to 1.5 deg.
+- *Westbound, over `b`* — open sea from under 2 km out. Nothing stands above the
+  threshold.
 
 A 3 deg slope eastbound therefore clears the worst ground by 0.75 deg: 59 m over that
-hill, 144 m over the centreline beside it, and over 700 m above the high ground further
-out. A slope much shallower than 3 does not fit eastbound.
+hill, 144 m over the centreline beside it, and about 700 m or more above the high ground
+further out. A slope much shallower than 3 does not fit eastbound.
 
 ## Phases and gates
 
 | Phase | Guidance supplies | Leaves when |
 |---|---|---|
 | INTERCEPT | constant altitude; centreline capture; approach speed; gear down | `gsdev` rises through zero |
-| SLOPE | `vs_cmd` on the slope; centreline; approach speed | wheel height falls through the gate height |
+| SLOPE | `vs_cmd` on the slope; centreline; approach speed | height above the runway falls through the gate height, or the threshold is passed |
 | FLARE | `sink_cmd = h / τ + v_td`; throttle closed; pitch flies flight path alone | `ship:status` reads `LANDED` |
 | ROLLOUT | brakes; wheel steering holds the centreline | stopped |
 | GO-AROUND | the centreline, a climb back to the altitude held in INTERCEPT, approach speed | the pilot takes the aircraft |
@@ -155,10 +157,11 @@ at a time; on the slope they would stack on the capture.
 **The gate is refusal**, as in the powered descent, where declining to ignite is the
 abort. At the gate height the approach is either stable — `xtk` inside the pavement's
 half-width, `gsdev`, speed error and angle of attack inside bounds — or the script goes
-around. It does not try to rescue an approach below the gate. The entry conditions are
-refusal too: outside the capture box the script declines to engage and says why.
-Go-around needs no special control: a higher altitude target is an energy error, and
-TECS opens the throttle for it.
+around. It does not try to rescue an approach below the gate. Until the flare is built
+there is nothing to pass the gate to, so the script goes around at the gate whatever the
+approach looks like. The entry conditions are refusal too: the script declines to engage
+and says why. Go-around needs no special control: a higher altitude target is an energy
+error, and TECS opens the throttle for it.
 
 **Flare leaves TECS.** Commanding sink in proportion to height makes height decay
 exponentially onto the runway, with `v_td` left over as the touchdown sink so the wheels
@@ -195,12 +198,17 @@ Deferred until the speed-held version has flown.
    unflown. `tau_xtk` and the intercept angle need its settling time and overshoot after
    a step in heading error, read from a CSV.
 2. **The idle glide angle in landing configuration**, per craft: `gamma` at closed
-   throttle, gear down, approach speed held by pitch. One descent measures it. With 3 deg
-   as the floor eastbound, a craft whose idle glide is shallower than that cannot hold
+   throttle, gear down, approach speed held by pitch. One descent measures it. With the
+   eastbound slope held to 3 deg by the terrain, a craft whose idle glide is shallower than that cannot hold
    speed on this approach on throttle alone.
 3. **Signs.** Which way `xtk` is positive, and that the course turns toward the line: the
    sign check in `autoland.ks`, on the first engagement.
 4. **Other runways.** Only KSC is surveyed.
+5. **Capturing the slope while still off the centreline.** Nothing stops the descent
+   beginning with `xtk` large, outside the corridor the survey covers, and `vs_ff` uses
+   the whole groundspeed where only its component along the centreline closes on the
+   threshold — 15% too much at a 30 deg intercept. Neither matters on a virtual runway;
+   both need settling before an approach to the real one.
 
 ## Flights
 

@@ -15,9 +15,9 @@
 // engaged at and holds the runway heading there until the pilot takes the
 // aircraft. Design and what is still unknown: notes/autoland.md.
 //
-// Engage on a rough final: short of the threshold, below the slope, pointed
-// within 90 degrees of the runway heading. Otherwise the script says which
-// of those failed and takes nothing.
+// Engage on a rough final: short of the threshold, below the slope, above
+// the gate height, pointed within 90 degrees of the runway heading.
+// Otherwise the script says which of those failed and takes nothing.
 //
 // If this script exits without "released" on the status line -- an uncaught
 // exception -- AFBW stays switched off and the raw axes stay at whatever
@@ -47,12 +47,10 @@ runoncepath("flight_control").  // control_engage()
 
 // --- tunables ---------------------------------------------------------------
 // Every value below is unflown.
-// slope: the approach slope, degrees below the horizontal. What bounds it is
-// in notes/autoland.md: terrain under the approach from below, the craft's
-// idle glide from above. The steepest ground under the eastbound approach
-// to KSC stands 2.25 deg above the threshold (survey_runway_17549952.csv),
-// so 3 clears it by 0.75 deg, which is 59 m at that hill. Whether 3 is
-// inside any craft's idle glide is not known.
+// slope: the approach slope, degrees below the horizontal. The steepest
+// ground under the eastbound approach to KSC stands 2.25 deg above the
+// threshold (survey_runway_17549952.csv); what else bounds the slope is in
+// notes/autoland.md.
 local slope is 3.
 // tau_xtk: seconds in which the cross-track law closes an offset from the
 // centreline, were the heading loop to answer instantly. The lookahead
@@ -170,6 +168,11 @@ function fly_approach {
         + " m; the slope is met from below. Not engaged.".
     return.
   }
+  if ship:altitude - h_thr < gate_height {
+    print "autoland: " + round(ship:altitude - h_thr) + " m above the runway's "
+        + h_thr + " m, under the gate height. Not engaged.".
+    return.
+  }
   if abs(heading_error(fix["rwy_hdg"])) >= 90 {
     print "autoland: heading away from the runway heading "
         + round(fix["rwy_hdg"]) + ". Not engaged.".
@@ -202,8 +205,8 @@ function fly_approach {
   // The control law's columns come first and are described in
   // flight_control.ks. This script adds:
   // phase is INT while holding alt_hold and capturing the centreline, SLP
-  // while descending the slope, GA once below the gate height and climbing
-  // back to alt_hold.
+  // while descending the slope, GA once below the gate height or past the
+  // threshold and climbing back to alt_hold.
   // d, xtk are runway_fix()'s. course is the compass heading the cross-track
   // law is asking for: the centreline's heading, turned toward the
   // centreline by up to the intercept angle.
@@ -241,16 +244,18 @@ function fly_approach {
   log col_names:join(",") to flightlog.
 
   clearscreen.
-  print "autoland  slope " + slope + " deg to " + h_thr + " m ASL  "
-      + round(target_spd) + " m/s  " + flightlog at (1, 0).
+  print "autoland  " + round(target_spd) + " m/s  " + flightlog at (1, 0).
   show_status(abort_note + "abort (backspace) hands controls back.").
 
   // --- guidance loop --------------------------------------------------------
   // SIGN CHECK (cross-track): xtk should be positive with the centreline on
   // the aircraft's left, looking along the landing direction, and |xtk|
   // should shrink from engagement. If xtk has the wrong sign, the fault is
-  // in right, above; if it has the right sign and grows, negate the
-  // arctan term where course is formed.
+  // in right, above. If its sign is right and it grows, look at hdgerr:
+  // shrinking means the course is being flown and is the wrong course, so
+  // negate the arctan term where course is formed; growing means the
+  // heading loop is not flying the course, which is flight_control.ks's
+  // heading sign check.
   local phase     is "INT".
   local done      is false.
   local last_note is time:seconds.
@@ -264,9 +269,10 @@ function fly_approach {
     // LATERAL: aim off the centreline's heading toward the centreline, by an
     // angle that grows with the offset and stops at the intercept angle.
     // Right of the line steers left, so the angle is subtracted.
-    local course is fix["rwy_hdg"]
+    local course is mod(fix["rwy_hdg"]
         - max(-intercept, min(intercept,
-              arctan(fix["xtk"] / max(1, tau_xtk * ship:groundspeed)))).
+              arctan(fix["xtk"] / max(1, tau_xtk * ship:groundspeed))))
+        + 360, 360).
     local hdg_err is heading_error(course).
 
     // VERTICAL: which altitude to hold, and how fast that altitude is itself
@@ -277,9 +283,9 @@ function fly_approach {
       set phase to "SLP".
       show_status("slope captured -- descending.").
     }
-    if phase = "SLP" and ship:altitude - h_thr < gate_height {
+    if phase = "SLP" and (ship:altitude - h_thr < gate_height or fix["d"] <= 0) {
       set phase to "GA".
-      show_status("gate height -- going around.").
+      show_status("gate height or threshold -- going around.").
     }
     local target_alt is alt_hold.
     local vs_ff is 0.
