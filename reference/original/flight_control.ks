@@ -118,10 +118,15 @@ function control_engage {
   // throttle can actually reach, which is what arms PIDLoop's anti-windup.
   local energy_pid is pidloop(0.01, 0.002, 0, -1, 1).
   // balance_pid: flight-path degrees of balance error -> pitch deviation from
-  // the load-factor datum, in degrees. Feedforward-1 is kp 1 -- a degree of
-  // missing flight path is a degree of missing pitch at constant angle of
-  // attack -- and kp sits under it for the same reason.
-  local balance_pid is pidloop(0.7, 0.05, 0, -pitch_range, pitch_range).
+  // the load-factor datum, in degrees. A degree of pitch moves the balance
+  // error by two degrees: at a fixed throttle the climb it adds is paid for
+  // out of acceleration, and the error is the difference of the two. So kp
+  // 0.5 would cancel an error outright, and kp sits under that so the
+  // integral, not overshoot, closes the last of it; ki keeps kp / ki, the
+  // integral time, at 14 s. Unflown. At kp 0.7, ki 0.05 the pitch command
+  // and the pitch drove each other into a growing 8 s oscillation
+  // (autopilot_17548273.csv; notes/autopilot-envelope-design.md).
+  local balance_pid is pidloop(0.35, 0.025, 0, -pitch_range, pitch_range).
   // The demands are clamped above, but the measured rates enter the balance
   // error unclamped, so a real upset -- or an engagement away from trim --
   // hands the pitch channel an arbitrarily large error it corrects at full

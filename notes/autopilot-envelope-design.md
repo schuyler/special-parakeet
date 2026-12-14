@@ -123,3 +123,39 @@ convert first:
   parking in the ridge) versus being the optimizer's problem alone.
 - TECS gain units and priority policy under saturation — design before implementing
   step 6.
+
+## The balance loop's gain
+
+*Registers `balance_pid` in `reference/original/flight_control.ks`.*
+
+The balance error is the difference of two rates, climb and acceleration, both in
+flight-path degrees. With the throttle fixed the total energy rate is fixed, so a degree
+of pitch does two things: the flight path rises a degree, and the acceleration falls by a
+degree's worth, because the climb is paid for out of speed. Both move the balance error
+the same way. **A degree of pitch is two degrees of balance error**, the gain that cancels
+an error outright is 0.5, and `kp` belongs under that.
+
+`kp` 0.7 was argued against an exact gain of 1, which put it 40% over the real one.
+`autopilot_17548273.csv` flew it at 650 m and 190 m/s, a 9.7 t craft at q 20: with
+altitude, speed and heading all settled, the pitch swing over successive 8 s windows went
+0.27, 0.48, 0.98, 1.44 deg and then broke into an oscillation the elevator reversed on
+every row. Through the growth the pitch command swung 0.4 of what pitch did and pitch
+2.5 times its command; their product is 1, the condition for a loop to sustain itself.
+The balance error's swing was mostly `acc`, the flight path's a third of it: over a few
+seconds drag answers angle of attack at once and the flight path lags, so the
+acceleration path is stronger than the steady argument above allows for.
+
+The inner loop is not the cause. `level_flight_17548255.csv` is the same craft at the same
+condition on the same pitch gains, with no acceleration path: over 106 s no 8 s window
+held a pitch swing above 0.06 deg.
+
+`kp` 0.35 and `ki` 0.025 halve the controller, keeping the margin under the exact gain
+and the 14 s integral time. Unflown. What a flight at the same condition has to show:
+
+- pitch and `errB` swing over successive 8 s windows flat or shrinking once the turn has
+  settled;
+- `err` still inside 5 m, and the balloon on rolling out of the turn compared with the
+  68 m it was, since a weaker balance loop trades speed for height more slowly.
+
+A swing that still grows, more slowly, says the factor of two was not the whole of it,
+and `acc_tau` is the next thing to look at.
