@@ -141,6 +141,13 @@ judged against.
   51 km and 4908 m at 54 km; 5 km to either side it is 2.2 to 4.6 km over that stretch.
   West of it the ground falls to the sea by 150 km.
 
+**The range is disputed.** The pilot's knowledge of the ground is that nothing near 5 km
+stands within about 100 km west of KSC. Every height here is `TERRAINHEIGHT` asked of a
+point far from the vessel, by a script with two runs behind it, and no other instrument
+has checked that call anywhere but on the runway. Until a radar altimeter has been flown
+over -0.024, -79.884, where the survey puts 4908 m, the terrain figures in this section
+are one unconfirmed witness, the near-in ones included.
+
 **Both directions are flown; they differ in where the slope can be met.** Westbound there
 is no terrain, and the slope can be captured at any distance. Eastbound the slope is
 captured inside the range: a 3 deg slope is 2.2 km up at 40 km out and is in the
