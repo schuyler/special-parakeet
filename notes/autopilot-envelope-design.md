@@ -201,5 +201,40 @@ median in a pattern that repeats every three rows; the elevator ran from -0.63 t
 At one row a second the period is 3.2 s or an alias of it.
 
 `autopilot_17548321.csv` had the cap binding through its turn with the throttle at 0.79
-and q 20, and no such oscillation. What separates the two is not established.
+and q 20, and no such oscillation. The identity is true of the code, but it is not shown
+to be what made the pitch oscillate: `autoland_17548399.csv` oscillated the same way with
+the cap never binding. See the next section.
+
+## The pitch loop at high dynamic pressure
+
+*Registers a defect in `reference/original/flight_control.ks`. Not fixed.*
+
+How closely pitch follows the command `pitch_pid` is given, on the 9.6 t craft, in every
+log there is of it:
+
+| log | q (kPa) | tas (m/s) | `cmd − pitch`, median | largest | limiter binding |
+|---|---|---|---|---|---|
+| `level_flight_17548255`, settled | 16.6-24.1 | 171-206 | 0.01 | 0.12 | n/a |
+| `autopilot_17548273`, 170 deg turn | 20.0-21.3 | 188-195 | 0.16 | 5.28 | never |
+| `autopilot_17548273`, settled | 20.2-20.6 | 189-190 | 0.04 | 0.09 | never |
+| `autopilot_17548321`, turn and recovery | 20.1-23.1 | 223-243 | 0.20 | 3.36 | 3 rows |
+| `autopilot_17548321`, settled | 21.6-21.7 | 232-233 | 0.01 | 0.04 | never |
+| `autoland_17549015` | 28.9-33.0 | 283-297 | 5.39 | 14.15 | 86 of 102 rows |
+| `autoland_17548399` | 26.9-29.4 | 259-271 | 3.77 | 9.11 | never |
+
+Up to q 24 the pitch stays within a fraction of a degree of its command, through a
+60 deg banked turn as well as settled. At q 27 and above it does not follow the command
+at all: the command moves a degree or two a second and the pitch swings five to nine
+either side of it, the elevator reversing from row to row. `autoland_17548399.csv` did
+that from its first second, in the level-off phase, at a throttle of 0.37 to 0.60 and
+with the income limiter never binding.
+
+So the oscillation goes with dynamic pressure, not with the limiter or the throttle rail.
+The deflection an attitude needs goes as 1/q, so the pitch loop's gain goes as q, and
+somewhere between 24 and 27 kPa this craft's margin is spent. The gains were witnessed
+"across q 14-85" on a 17.6 t craft, which is not evidence for one of half the mass.
+
+Not separated from it: the two logs that oscillate are also the two flown by
+`autoland.ks`, whose pass takes 0.098 to 0.102 s against `autopilot.ks`'s 0.09. A longer
+sample step costs margin the same way a higher gain does.
 

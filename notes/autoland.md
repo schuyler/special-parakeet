@@ -291,9 +291,9 @@ Deferred until the speed-held version has flown.
 4. **Other runways.** Only KSC is surveyed.
 5. **The path to the fix is not checked against terrain**, nor the level-off before it
    or the turn-about at it.
-6. **A climb to the altitude held can rail the throttle**, which is where the control
-   law's limiter defect lives (`autopilot-envelope-design.md`). An aircraft that levels
-   off low enough to need the climb is exposed to it.
+6. **Above about 250 m/s near sea level the pitch loop oscillates on the light craft**
+   (`autopilot-envelope-design.md`): dynamic pressure, not anything this script asks
+   for. `autoland_17548399.csv` was given up after 10 s of it, in the level-off.
 7. **An aircraft still above the altitude held when it reaches the fix** may find the
    slope already overhead, and meet it from above or miss.
 8. **The turn-about at the fix** is unflown, and the room it is given is an estimate.
