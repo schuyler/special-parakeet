@@ -211,7 +211,10 @@ is the one wanted or the fastest the room allows, whichever is less: 101 m/s for
 
 **Terrain on the way to the fix is the pilot's.** The script is started where nothing
 stands between the aircraft and the fix at the altitudes it will pass through on the
-way down to `approach_alt`. Inside the fix, the ground is the survey's.
+way down to `approach_alt`. Inside the fix, the ground is the survey's: within 5 km
+either side of the centreline it reaches 770 m, 330 m under `approach_alt`. Beyond the
+fix it rises, to 995 m by 38 km and 1362 m at 39 km, so an aircraft carried past the
+fix at `approach_alt` has less under it the further it goes.
 
 **The slope is met from below, in level flight, when the approach goes as planned.**
 Capture is then a transition out of altitude hold, and the reference comes down to the

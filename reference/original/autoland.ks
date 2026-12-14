@@ -7,9 +7,8 @@
 //   run autoland(100).     to the runway, at 100 m/s
 //   run autoland(-1, -1).  the same approach to a line in clear air
 // Either is brought down to the fastest speed the approach has room for,
-// and the altitude it levels off at is raised or lowered to one the
-// approach can be flown from. Nothing about the aircraft's state is
-// refused.
+// and the aircraft is taken to the altitude the approach is flown from.
+// Nothing about its state is refused.
 //
 // This script is the guidance. Each pass it works out where the aircraft is
 // relative to the fix and to two lines -- the centreline over the ground and
@@ -111,11 +110,11 @@ local virtual_capture is 10000.
 // ground stays under 1362 m (survey_runway_17548327.csv). An aircraft that
 // levels off too low for that climbs to where it is not.
 local virtual_floor is 1500.
-// approach_alt: for a real runway, the altitude held from the fix until the
-// slope arrives, metres above sea level. It belongs to the runway and the
+// approach_alt: for a real runway, the altitude held until the slope
+// arrives, metres above sea level. It belongs to the runway and the
 // direction, like the coordinates: under the eastbound centreline into KSC
-// the ground between the fix and the slope reaches 770 m
-// (survey_runway_17549952.csv), and 1100 clears that by three times the
+// the ground inside the fix, 5 km either side, reaches 770 m
+// (survey_runway_17548327.csv), and 1100 clears that by three times the
 // 110 m the altitude wandered while slowing in autoland_17548781.csv. The
 // slope meets it 19.7 km out. Unflown.
 local approach_alt is 1100.
@@ -488,9 +487,11 @@ function fly_approach {
     // corridor. If the aircraft is above it -- not yet down to alt_hold, or
     // not yet inside the corridor, when it arrived -- it is taken up only
     // while a descent at twice the slope's angle would still regain it
-    // before the gate; otherwise the aircraft stays level, and the approach
-    // is missed on passing the threshold.
+    // before the gate, and never further out than the fix; otherwise the
+    // aircraft stays level, and the approach is missed on passing the
+    // threshold.
     if phase = "INT" and gsdev >= 0 and abs(pos["xtk"]) < corridor
+       and pos["d"] <= fix_dist
        and gsdev <= (pos["d"] - gate_height / tan_slope)
                     * (tan(2 * slope) - tan_slope) {
       set phase to "SLP".
@@ -500,8 +501,13 @@ function fly_approach {
       set phase to "MISS".
       show_status("threshold passed off the slope -- approach missed.").
     }
+    // The descent ends at the gate height, at the threshold, on leaving the
+    // corridor, or -- close in -- on being more than the gate height above
+    // the slope, where regaining it would mean arriving at the gate in a
+    // steep descent.
     if phase = "SLP" and (ship:altitude - rwy_alt < gate_height or pos["d"] <= 0
-                          or abs(pos["xtk"]) >= corridor) {
+                          or abs(pos["xtk"]) >= corridor
+                          or (gsdev > gate_height and pos["d"] < capture_min)) {
       set phase to "GA".
       show_status("descent ended -- going around.").
       if gear_lowered {
