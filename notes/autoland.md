@@ -10,7 +10,8 @@ control layers this stands on, and the envelope card the approach speed belongs 
 ## Scope
 
 The pilot hand-flies to a rough final, with jet fuel aboard: short of the threshold,
-below the approach slope, pointed within 90 degrees of the runway heading. The design
+below the approach slope, above the gate height, pointed within 90 degrees of the
+runway heading. The design
 takes it from there to a stop on the pavement; the script, so far, to the gate.
 
 Out of scope, by choice:
@@ -33,8 +34,8 @@ relative to a line:
 
 ```
 cross-track xtk --> course cmd --> hdg_err  \
-slope dev gsdev --> gamma_cmd                >  flight_control.ks, unchanged
-approach speed  --> acmd                    /
+slope height    --> target_alt, vs_ff        >  flight_control.ks, unchanged
+approach speed  --> target_spd              /
 ```
 
 The control law is `reference/original/flight_control.ks`, which both scripts load, so
@@ -92,8 +93,8 @@ angle is also the only slope a dead-stick approach can fly.
 ## Geometry
 
 The runway is two surveyed points on the centreline: the threshold the approach arrives
-over, and a far point, normally the other end. They
-give the heading, the line, the length and the elevation of the pavement.
+over, and a far point, normally the other end. They give the line and its heading. The
+threshold's altitude, `h_thr`, is given separately.
 
 - `d`: ground distance still to fly to the threshold, measured along the centreline to
   the point abeam the aircraft; negative once past it.
@@ -104,7 +105,8 @@ give the heading, the line, the length and the elevation of the pavement.
   330 m at 20 km out. A straight line would read that as slope error.
 - `gsdev = ship:altitude − href`, metres, positive above the slope.
 
-`h_thr` is the pavement's altitude, from `Bounds:BOTTOMALT` with a craft parked on it.
+`h_thr` is the pavement's altitude, from `Bounds:BOTTOMALT` with a craft parked on it,
+or any altitude above it for a virtual runway in clear air.
 
 ## The KSC runway, surveyed
 
@@ -198,8 +200,8 @@ Deferred until the speed-held version has flown.
    unflown. `tau_xtk` and the intercept angle need its settling time and overshoot after
    a step in heading error, read from a CSV.
 2. **The idle glide angle in landing configuration**, per craft: `gamma` at closed
-   throttle, gear down, approach speed held by pitch. One descent measures it. With the
-   eastbound slope held to 3 deg by the terrain, a craft whose idle glide is shallower than that cannot hold
+   throttle, gear down, approach speed held by pitch. One descent measures it. With
+   2.25 deg of terrain under the eastbound slope, a craft whose idle glide is shallower than that cannot hold
    speed on this approach on throttle alone.
 3. **Signs.** Which way `xtk` is positive, and that the course turns toward the line: the
    sign check in `autoland.ks`, on the first engagement.

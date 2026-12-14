@@ -12,7 +12,7 @@
 //   approach speed  --> target_spd              /
 //
 // It does not land. Below the gate height it climbs back to the altitude it
-// engaged at and holds the runway heading there until the pilot takes the
+// engaged at and holds the centreline there until the pilot takes the
 // aircraft. Design and what is still unknown: notes/autoland.md.
 //
 // Engage on a rough final: short of the threshold, below the slope, above
