@@ -2,7 +2,7 @@
 
 *Design note, no code yet. Companion to `level-flight-fuel-optimization.md` (the
 optimizer that will sit on top) and successor-in-spirit to the scheduling work in
-`reference/original/autopilot.ks` (the warp and airspeed scalings, which are point
+`reference/original/flight_control.ks` (the warp and airspeed scalings, which are point
 instances of the laws below). Registers the direction; the migration ladder at the end
 is the plan of record for getting there without abandoning the evidence discipline.*
 
@@ -104,7 +104,7 @@ convert first:
 - Guidance during upset. The waypoint chase commands bank_max whenever heading error
   is large, including while the longitudinal state is departed -- in both departures
   on record (autopilot_39663.csv, autopilot_41769.csv) the flip-flopping max-bank
-  command is what kept recovery from happening. autopilot.ks's wings-level
+  command is what kept recovery from happening. flight_control.ks's wings-level
   recovery latch (|gamma| beyond 2 * gamma_clamp or |aoa| beyond aoa_clamp_) is
   the candidate reflex, awaiting its verification flights; whether its bounds
   belong with the envelope card is open.

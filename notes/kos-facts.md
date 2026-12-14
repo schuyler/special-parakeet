@@ -119,6 +119,24 @@ re-litigate these; if one turns out to be wrong, fix it here.*
 - **`SHIP:STATUS` is one of** `LANDED`, `SPLASHED`, `PRELAUNCH`, `FLYING`, `SUB_ORBITAL`,
   `ORBITING`, `ESCAPING`, `DOCKED`
   (ksp-kos.github.io/KOS/structures/vessels/vessel.html, read 2026-12-14).
+- **`STEP` is a reserved word**, from `FROM .. UNTIL .. STEP .. DO`, so no variable,
+  function or bare suffix can be named `step`. A lexicon key `"step"` is only a string
+  and is fine (ksp-kos.github.io/KOS/language/flow.html).
+- **A delegate's `parameter` is its own local**, so it should shadow a captured variable
+  of the same name, a `set` inside the delegate then writing the parameter and never the
+  captured one. Reasoned from the scoping rules, not measured; `flight_control.ks` avoids
+  the case by giving the captured copies other names.
+- **A delegate keeps the locals of the function that made it**: "KOSDelegates of user
+  functions do hold their 'closure' information inside themselves", and both
+  `del:call(a, b)` and `del(a, b)` call one held in a variable. Delegates can be values
+  in a `lexicon`. **Unverified: writing a captured local.** The docs describe a delegate
+  reading its closure, not `set`-ting it, and show a lexicon entry called only with empty
+  parentheses. `flight_control.ks` keeps its whole state in captured locals its delegates
+  `set`, as `aero.ks`'s `accelerometer()` does; neither has a flight on record. If the
+  write went to a copy the failure would be silent — columns frozen at their initial
+  values — so a log whose `t`, `acc`, `cmd`, `hdgerr` and `sperr` columns change
+  from row to row is the witness (ksp-kos.github.io/KOS/language/delegates.html and .../anonymous.html, read
+  2026-12-14).
 - **Open: what counts as ground under a structure.** The docs call `TERRAINHEIGHT` "the
   terrain above sea level" and `ALT:RADAR` height "above the ground terrain", and say
   nothing about buildings such as the KSC runway, about water, or — for
