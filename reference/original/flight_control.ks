@@ -46,6 +46,18 @@ runoncepath("afbw").   // afbw_release(), afbw_restore(), afbw_throttle_release_
 // The control law's state lives in this function's local variables, which
 // the delegates go on reading and writing after it has returned.
 function control_engage {
+  // The control law is run once per pass of the caller's loop, and a pass
+  // has to fit inside one physics tick or the surfaces are being commanded
+  // from a state several ticks old. At kOS's default of 200 instructions a
+  // tick a pass took 0.09 to 0.10 s, four or five ticks
+  // (autopilot_17548321.csv, autoland_17548399.csv), which makes it about
+  // a thousand instructions. 2000 leaves room for a caller's own guidance.
+  // Unflown at that rate: every flight on record sampled at 0.09 s or
+  // slower. The prior setting is put back at release.
+  local control_ipu is 2000.
+  local ipu_prior is config:ipu.
+  set config:ipu to max(ipu_prior, control_ipu).
+
   // --- loops --------------------------------------------------------------
   // hdg_pid's gain is chosen with no flight behind the choice; one log shows
   // the time constant it gives (notes/autoland.md). pitch_pid and
@@ -286,7 +298,8 @@ function control_engage {
       + "  afbw_released " + afbw_released
       + "  throttle_release_bound " + afbw_throttle_release_bound()
       + "  sas_was_on " + sas_was_on
-      + "  ipu " + config:ipu.
+      + "  ipu " + config:ipu
+      + "  ipu_prior " + ipu_prior.
   local gains is "# gains (kp ki kd)  hdg " + hdg_pid:kp + " " + hdg_pid:ki + " " + hdg_pid:kd
       + "  energy " + energy_pid:kp + " " + energy_pid:ki + " " + energy_pid:kd
       + "  balance " + balance_pid:kp + " " + balance_pid:ki + " " + balance_pid:kd
@@ -558,6 +571,7 @@ function control_engage {
     set ship:control:neutralize to true.
     afbw_restore(afbw_released).
     if sas_was_on { set sas to true. }
+    set config:ipu to ipu_prior.
   }.
 
   return lexicon(

@@ -235,6 +235,30 @@ somewhere between 24 and 27 kPa this craft's margin is spent. The gains were wit
 "across q 14-85" on a 17.6 t craft, which is not evidence for one of half the mass.
 
 Not separated from it: the two logs that oscillate are also the two flown by
-`autoland.ks`, whose pass takes 0.098 to 0.102 s against `autopilot.ks`'s 0.09. A longer
-sample step costs margin the same way a higher gain does.
+`autoland.ks`, whose pass takes 0.098 to 0.102 s against `autopilot.ks`'s 0.09.
+
+**The sample step is the first thing to remove, because it is the one cause that is not
+the craft's.** A loop sampled every `dt` acts on a state about 1.5 `dt` old, and the
+phase that costs grows with the frequency of whatever it is closing around. The fastest
+thing the pitch loop closes around is the aircraft's short-period pitching mode, whose
+frequency rises as the square root of dynamic pressure and falls with the craft's
+inertia. Faster flight and a lighter craft both push it toward the point where 0.15 s of
+staleness is a quarter of its period. A pass took four to five physics ticks only
+because kOS's default budget is 200 instructions a tick; nothing about the control law
+wants that. `control_engage()` now raises `config:ipu` so a pass fits in one tick.
+
+That is a test as well as a repair, and it needs no number fitted to a craft. At the
+conditions of `autoland_17548399.csv`, with the gains untouched:
+
+- `dt` reads 0.02 s at warp 1;
+- `cmd − pitch` stays within about half a degree through the level-off, where it had a
+  median of 3.8 and reached 9.
+
+If it does, the fault was the step. If the pitch still swings with `dt` at 0.02, the
+gain itself is too high for this craft at that dynamic pressure, and the layer stack
+above already says what follows: the attitude gains carry the craft irreducibly, a
+conservative tune has now failed to span two craft, and the principled containment is
+to measure pitch authority at engagement and state the gain as a bandwidth, bounded
+below by the outer loops and above by the sample step. A reference dynamic pressure
+read off one craft's logs would be a fitted value, and is not proposed.
 
